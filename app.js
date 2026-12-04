@@ -1046,7 +1046,8 @@ function blocAvis(a) {
   return `<div class="avis"><div class="row"><b style="font-size:15px">L'avis de Novice</b>${chipAvis(a)}</div>
     <div style="font-size:14.5px;margin:6px 0 10px">${esc(a.conclusion)}</div>
     ${ligne("Chiffres", a.chiffres)}${ligne("Technique", a.technique)}${ligne("Actualité", a.actualite)}
-    ${a.situation ? ligne("Carnet", `${a.situation} : ${a.conseil === "sortir" ? "Novice sortirait" : "Novice garderait"}. ${a.raisonnement || ""}`) : ""}
+    ${a.conseil ? ligne("Carnet", `${a.situation ? a.situation + " : " : ""}${a.conseil === "sortir" ? "Novice sortirait" : "Novice garderait"}. ${a.raisonnement || ""}`) : ""}
+    ${a.ecart_avec_novice ? ligne("Attention", a.ecart_avec_novice) : ""}
     ${(a.sources || []).length ? `<div class="sources" style="margin-top:6px">${a.sources.slice(0, 3).map(x => `<a href="${lien(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.titre || x.url)}</a>`).join("")}</div>` : ""}</div>`;
 }
 const chipVerdict = v => `<span class="chip ${v === "Garder" ? "in" : v === "Alerte" ? "al" : "out"}">${esc(v || "?")}</span>`;
