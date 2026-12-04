@@ -1237,6 +1237,7 @@ function vueNovice() {
         <div class="prog"><i style="width:${Math.min(100, (b.operations_closes || 0))}%"></i></div>
         <div class="over" style="margin-top:6px;font-size:12px">${b.operations_closes || 0} / 100 opérations closes avant de juger</div>
       </div>
+      ${blocMarche()}
     </div>
     <div id="nov-carnet" hidden></div>
     <div id="nov-essais" hidden></div>`;
@@ -1331,7 +1332,44 @@ function blocDecision(d) {
   return `<div class="card"><div class="row"><b style="font-size:15px">La décision de Novice</b>${chipAction(d.action)}</div>
     <div class="over" style="margin:6px 0 8px">Situation reconnue : ${esc(d.situation_titre || "cas hors carnet")}</div>
     <div style="font-size:14.5px;line-height:1.5">${esc(d.raisonnement || "")}</div>
-    ${d.ce_qui_a_change ? `<div class="over" style="margin-top:8px">Ce qui a changé depuis sa décision précédente : ${esc(d.ce_qui_a_change)}</div>` : ""}</div>`;
+    ${d.ce_qui_a_change ? `<div class="over" style="margin-top:8px">Ce qui a changé depuis sa décision précédente : ${esc(d.ce_qui_a_change)}</div>` : ""}
+    ${blocPrevision(d.prevision)}</div>`;
+}
+// La prévision de Novice (04/12) : ce qu'il attend face à l'indice, et pourquoi.
+const SENS_FR = {hausse: "fera mieux que son indice", baisse: "fera moins bien que son indice", neutre: "suivra son indice"};
+function blocPrevision(p) {
+  if (!p) return "";
+  return `<div class="avis" style="margin-top:10px"><div class="over">Ce qu'il prévoit</div>
+    <div style="font-size:14px;margin:4px 0">Sur 10 séances, le titre ${esc(SENS_FR[p.sens] || p.sens)}${p.sens_2_mois ? ` ; sur 2 mois, il ${esc(SENS_FR[p.sens_2_mois] || p.sens_2_mois)}` : ""}. ${esc(p.pourquoi || "")}</div>
+    ${(p.evenements || []).map(e => `<div class="over" style="font-size:12.5px">${dateFr(e.date)} · ${esc(e.quoi)}</div>`).join("")}
+    ${p.invalidation ? `<div class="over" style="font-size:12.5px;margin-top:4px">Il changerait d'avis si : ${esc(p.invalidation)}</div>` : ""}</div>`;
+}
+// Le regard d'actionnaire : prix payé face aux pairs, qualité, bénéfices attendus, qui achète.
+function blocActionnaire(t, secteur) {
+  const f = ((D.valeur || {}).fiches || {})[t]; if (!f) return "";
+  const m = ((D.valeur || {}).medianes || {})[secteur || f.secteur] || {};
+  const l = (lib, v, med, suf = "") => v == null ? "" : `<div class="row" style="font-size:14px;margin-top:6px"><span>${lib}</span><b>${nb(v, 1)}${suf}${med != null ? ` <span class="muted" style="font-weight:500">secteur ${nb(med, 1)}${suf}</span>` : ""}</b></div>`;
+  const dir = (f.dirigeants_actions_achetees_6m || 0) > (f.dirigeants_actions_vendues_6m || 0) ? "acheteurs nets" : (f.dirigeants_actions_vendues_6m ? "vendeurs nets" : null);
+  return `<h2>Regard d'actionnaire</h2><div class="card">
+    ${l("PER prévisionnel", f.per_previsionnel, m.per_previsionnel)}${l("Valeur d'entreprise / EBITDA", f.ev_ebitda, m.ev_ebitda)}
+    ${l("Rendement du flux de trésorerie", f.rendement_fcf_pct, m.rendement_fcf_pct, " %")}${l("Rentabilité des fonds propres", f.rentabilite_fonds_propres_pct, m.rentabilite_fonds_propres_pct, " %")}
+    ${l("Marge opérationnelle", f.marge_operationnelle_pct, m.marge_operationnelle_pct, " %")}${l("Dette nette / EBITDA", f.dette_nette_sur_ebitda)}
+    ${l("Bénéfice attendu, révision 90 jours", f.revision_bpa_90j_pct, null, " %")}
+    ${f.relevements_30j != null ? `<div class="row" style="font-size:14px;margin-top:6px"><span>Analystes, 30 jours</span><b>${nb(f.relevements_30j, 0)} relèvements · ${nb(f.baisses_30j || 0, 0)} baisses</b></div>` : ""}
+    ${dir ? `<div class="row" style="font-size:14px;margin-top:6px"><span>Dirigeants sur 6 mois</span><b>${dir}</b></div>` : ""}
+    ${l("Potentiel selon les analystes", f.potentiel_analystes_pct, null, " %")}</div>`;
+}
+// Ce qui arrive dans les 10 prochaines séances, et les conditions de financement.
+const TYPES_CAS = {valeur: "Sous-évalué", repli: "En repli", entrainement: "Entraînement"};
+function blocMarche() {
+  const m = D.marche || {}, liq = (D.liquidite || {}).panneau || {};
+  const ev = (m.evenements || []).slice(0, 6), autres = R().autres_titres || [];
+  const lignesLiq = Object.entries(liq).filter(([k, v]) => v && v.niveau != null).slice(0, 6);
+  return `${m.climat || ev.length ? `<h2>Ce qui arrive</h2><div class="card">${m.climat ? `<div style="font-size:14.5px;line-height:1.5">${esc(m.climat)}</div>` : ""}
+      ${ev.map(e => `<div class="q6"><span class="n" style="width:56px">${dateFr(e.date)}</span><span class="l">${esc(e.quoi)}<small>${esc(e.secteurs_touches || "")}</small></span></div>`).join("")}
+      ${lignesLiq.length ? `<div class="over" style="margin-top:10px">Conditions de financement, 20 séances</div>${lignesLiq.map(([k, v]) => `<div class="row" style="font-size:13.5px;margin-top:4px"><span>${esc(k)}</span><b class="${classe(v.variation_20_seances_pct)}">${pct(v.variation_20_seances_pct)}</b></div>`).join("")}` : ""}
+      ${liq.lecture_credit ? `<div class="over" style="font-size:12.5px;margin-top:6px">Crédit : ${esc(liq.lecture_credit)}</div>` : ""}</div>` : ""}
+    ${autres.filter(t => t.type_de_cas !== "entrainement").length ? `<h2>Sous-évalués et replis</h2><div class="list">${autres.filter(t => t.type_de_cas !== "entrainement").map(t => `<div class="li tappable" data-fiche="${esc(t.ticker)}"><div class="logo">${esc(t.ticker)}</div><div class="t"><b>${esc(t.nom)}</b><span>${esc(TYPES_CAS[t.type_de_cas] || "")}${t.decision ? " · " + esc(t.decision.situation_titre || "") : ""}${t.pourquoi_valeur ? " · " + esc(t.pourquoi_valeur) : ""}</span></div>${t.decision ? chipAction(t.decision.action) : ""}</div>`).join("")}</div>` : ""}`;
 }
 
 // ------------------------------------------------------------------ Essais (bac à sable)
@@ -1355,6 +1393,11 @@ function decrireRegles(r = {}) {
   if ((r.ignorer || []).length) l.push(`sans ${r.ignorer.map(q => `${q} (${NOMS_Q[q] || q})`).join(", ")}`);
   if (r.stop_atr != null && r.stop_atr !== 4) l.push(`stop à ${r.stop_atr} ATR`);
   if (r.sortie_mm50 === false) l.push("pas de sortie sous la MM50");
+  if (r.copie_novice) l.push("mêmes achats que Novice");
+  if (r.stop_max_pct) l.push(`perte plafonnée à ${r.stop_max_pct} %`);
+  if (r.copie_novice && r.sortie_mm50 === true) l.push("sortie du système remise (deux clôtures sous MM50 − ATR)");
+  if (r.max_par_secteur) l.push(`${r.max_par_secteur} positions par secteur au plus`);
+  if (r.risque_max_eur) l.push(`montant engagé pour ne risquer que ${r.risque_max_eur} € par position`);
   if (r.butoir != null && r.butoir !== 126) l.push(`butoir ${Math.round(r.butoir / 21)} mois`);
   for (const f of r.filtres || []) l.push(`filtre : ${NOMS_FILTRES[f] || f}`);
   return l.length ? l.join(" · ") : "règles de Novice";
@@ -1615,7 +1658,7 @@ function titreFr(t, i, a) { return (D.traductions || {})[a.titre] || a.titre; }
 // ------------------------------------------------------------------ Fiche titre
 function fiche(t) {
   const g = grilleDe(t), lec = (D.lectures || {})[t] || {}, cours = (D.cours || {})[t] || [];
-  const s = (R().short_list || []).find(x => x.ticker === t) || {};
+  const s = [...(R().short_list || []), ...(R().autres_titres || [])].find(x => x.ticker === t) || {};
   const der = cours.at(-1), avant = cours.at(-2);
   const varJ = der && avant ? (der[1] / avant[1] - 1) * 100 : null;
   const pos = (D.novice.positions || []).find(p => p.ticker === t && p.etat !== "vendue");
@@ -1628,6 +1671,8 @@ function fiche(t) {
       ${cours.length > 1 ? `<svg id="courbeFiche" viewBox="0 0 320 150" width="100%" height="150" style="display:block;margin-top:12px"></svg><div class="legend"><span><i style="background:var(--accent)"></i>Cours</span><span><i style="background:var(--warn)"></i>Niveau de vente (MM50 − ATR)</span></div>` : ""}
     </div>
     ${g && g.decision ? blocDecision(g.decision) : ""}
+    ${s.pourquoi_valeur ? `<div class="card"><div class="over">Pourquoi Novice l'étudie</div><div style="font-size:14px;margin-top:4px">${esc(s.pourquoi_valeur)}</div></div>` : ""}
+    ${blocActionnaire(t, s.secteur)}
     ${blocPalette(g)}
     ${g ? `<h2>${g.decision ? "Les chiffres du dossier" : "Score global"}</h2><div class="card">
       <div class="row"><div class="score"><b>${nb(g.score_global, 0)}</b><span class="muted">/ 100</span></div><span class="chip ${statut === "conditions réunies" ? "in" : statut === "sous surveillance" ? "al" : "neutre"}">${esc(statut)}</span></div>
