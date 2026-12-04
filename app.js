@@ -31,9 +31,8 @@ const dateFr = s => { if (!s) return "—"; const [a, m, j] = s.slice(0, 10).spl
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 const dateLongue = d => `${JOURS[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}`;
-const NOMS = {novice: "Novice", calc: "Calculateur de hausse", calc10: "Calculateur, vente à +10 %", n1: "N°1 du scan", tech: "Top 10 technique seul",
-              v15: "Vente à +15 %", hasard: "Hasard", indice: "Indice", ana: "Filtre analystes 30 j", presse: "Filtre presse euphorique"};
-const COULEURS = {calc: "#5B8DEF", calc10: "#9DB7F2", ana: "#C98BB9", presse: "#7FA36B", n1: "#2BA39B", tech: "#8E6BD8", v15: "#E07A5F", hasard: "--grey", indice: "--dash"};
+const NOMS = {novice: "Novice", tech: "Top 10 technique seul", hasard: "Hasard", indice: "Indice"};
+const COULEURS = {tech: "#8E6BD8", hasard: "--grey", indice: "--dash"};
 const TEMOINS = ["hasard", "indice"];
 const col = c => c.startsWith("--") ? css(c) : c;
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -1377,29 +1376,14 @@ function blocMarche() {
 // modifier (moteur/essais.py). Novice propose les siennes ; Antoine en crée en
 // ajoutant ou retirant un indicateur. Jugées sur le gain net moyen, « trop
 // tôt » tant qu'il n'y a pas ~100 opérations closes.
-const REGLES_NOVICE = {seuil: 68, poids_fond: 0.6, ignorer: [], stop_atr: 4, sortie_mm50: true, butoir: 126, filtres: []};
-const NOMS_FILTRES = {analystes: "aucune baisse d'objectif d'analyste sur 30 jours", presse: "pas de presse euphorique sur 5 jours"};
 function decrireRegles(r = {}) {
   const l = [];
-  if (r.fourchettes) {
-    const f = r.fourchettes;
-    l.push(`achat par fourchettes : indicateurs au moins ${f.indicateurs_min || 0} sur 100`);
-    if (f.analystes_min) l.push(`résultats et analystes au moins ${f.analystes_min}`);
-    if (f.actualite === "non_negative") l.push("actualité non négative");
-    if (f.actualite === "positive") l.push("actualité positive");
-  }
-  if (r.seuil != null && r.seuil !== 68) l.push(`seuil d'achat ${r.seuil} au lieu de 68`);
-  if (r.poids_fond != null && r.poids_fond !== 0.6) l.push(`fondamental ${Math.round(r.poids_fond * 100)} % et technique ${Math.round((1 - r.poids_fond) * 100)} %`);
-  if ((r.ignorer || []).length) l.push(`sans ${r.ignorer.map(q => `${q} (${NOMS_Q[q] || q})`).join(", ")}`);
-  if (r.stop_atr != null && r.stop_atr !== 4) l.push(`stop à ${r.stop_atr} ATR`);
-  if (r.sortie_mm50 === false) l.push("pas de sortie sous la MM50");
   if (r.copie_novice) l.push("mêmes achats que Novice");
   if (r.stop_max_pct) l.push(`perte plafonnée à ${r.stop_max_pct} %`);
   if (r.copie_novice && r.sortie_mm50 === true) l.push("sortie du système remise (deux clôtures sous MM50 − ATR)");
   if (r.max_par_secteur) l.push(`${r.max_par_secteur} positions par secteur au plus`);
   if (r.risque_max_eur) l.push(`montant engagé pour ne risquer que ${r.risque_max_eur} € par position`);
   if (r.butoir != null && r.butoir !== 126) l.push(`butoir ${Math.round(r.butoir / 21)} mois`);
-  for (const f of r.filtres || []) l.push(`filtre : ${NOMS_FILTRES[f] || f}`);
   return l.length ? l.join(" · ") : "règles de Novice";
 }
 function verdictEssai(e, bn) {
@@ -1441,14 +1425,12 @@ function ficheVariante(id) {
 function vueEssais() {
   const el = $("#nov-essais"); if (!el) return;
   const liste = D.essais || [], bn = bilanDe("novice");
-  el.innerHTML = `${blocBacASable()}<div class="card" style="margin-top:14px"><div class="row"><div><b style="font-size:16px">Essais à règle fixe</b>
-      <div class="over" style="font-size:12.5px;margin-top:2px">${liste.filter(e => e.actif !== false).length} essai${liste.length > 1 ? "s" : ""} en cours <button class="aide" type="button" data-aide="essais">?</button></div></div>
-      <button class="scanbtn" id="nouvelEssai">+ Essai</button></div></div>
+  el.innerHTML = `${blocBacASable()}<div class="card" style="margin-top:14px"><div class="row"><div><b style="font-size:16px">Essais de gestion des positions</b>
+      <div class="over" style="font-size:12.5px;margin-top:2px">${liste.filter(e => e.actif !== false).length} essai${liste.length > 1 ? "s" : ""} en cours <button class="aide" type="button" data-aide="essais">?</button></div></div></div></div>
     <div class="list">${liste.length ? liste.map(e => { const b = e.bilan || {}, [v, cl] = verdictEssai(e, bn);
       return `<div class="li essai tappable" data-essai="${esc(e.id)}"><div class="logo">${e.par === "Novice" ? "N" : "Toi"}</div><div class="t"><b>${esc(e.nom)}</b>
         <span>depuis le ${dateFr(e.cree_le)} · ${b.operations_closes || 0} opération${(b.operations_closes || 0) > 1 ? "s" : ""} · ${b.positions_ouvertes || 0} en cours${b.gain_net_moyen_pct != null ? " · " + pct(b.gain_net_moyen_pct) : ""}</span></div><span class="etat ${cl}">${v}</span></div>`; }).join("")
       : `<div class="li sans-logo"><div class="t"><span>Les premiers essais démarrent au prochain calcul du soir.</span></div></div>`}</div>`;
-  $("#nouvelEssai").onclick = nouvelEssai;
   el.querySelectorAll("[data-essai]").forEach(x => x.onclick = () => ficheEssai(x.dataset.essai));
   el.querySelectorAll("[data-variante]").forEach(x => x.onclick = () => ficheVariante(x.dataset.variante));
 }
@@ -1481,63 +1463,6 @@ function ficheEssai(id) {
     } catch (x) { f.querySelector("#err").textContent = "Impossible : " + x.message; bouton.disabled = false; }
   };
 }
-function nouvelEssai() {
-  const choix = (id, options, defaut) => `<select id="${id}">${options.map(([v, l]) => `<option value="${v}"${String(v) === String(defaut) ? " selected" : ""}>${l}</option>`).join("")}</select>`;
-  const seuils = Array.from({length: 19}, (_, i) => 60 + i).map(v => [v, v === 68 ? "68 (ancienne méthode)" : String(v)]);
-  const {f, fermer} = feuille(`<h3>Nouvel essai</h3>
-    <p>Change une ou plusieurs règles : l'essai tournera à côté de Novice dès le prochain calcul du soir, sans jamais le modifier.</p>
-    <div class="options">
-      <label class="opt">Décision d'achat ${choix("oMode", [["score", "Score global (Novice)"], ["fourchettes", "Fourchettes par famille"]], "score")}</label>
-      <div id="blocFourchettes" hidden class="options">
-        <label class="opt">Indicateurs, au moins ${choix("oInd", [40, 50, 60, 70, 80].map(v => [v, v + " sur 100"]), 60)}</label>
-        <label class="opt">Résultats et analystes ${choix("oAna", [[0, "Non exigé"], [40, "Au moins 40"], [50, "Au moins 50"], [60, "Au moins 60"], [70, "Au moins 70"]], 50)}</label>
-        <label class="opt">Actualité ${choix("oActu", [["", "Indifférente"], ["non_negative", "Non négative"], ["positive", "Positive"]], "non_negative")}</label>
-      </div>
-      <div id="blocScore" class="options">
-      <label class="opt">Seuil d'achat ${choix("oSeuil", seuils, 68)}</label>
-      <label class="opt">Poids du fondamental ${choix("oPoids", [[0.4, "40 %"], [0.5, "50 %"], [0.6, "60 % (Novice)"], [0.7, "70 %"], [0.8, "80 %"]], 0.6)}</label>
-      <div><div style="font-size:14.5px;margin-bottom:6px">Questions retirées</div><div class="coches">${Object.entries(NOMS_Q).map(([k, l]) => `<label><input type="checkbox" value="${k}" class="oQ"> ${k} ${l}</label>`).join("")}</div></div>
-      </div>
-      <label class="opt">Stop ${choix("oStop", [[2, "2 ATR"], [3, "3 ATR"], [4, "4 ATR (Novice)"], [5, "5 ATR"], [6, "6 ATR"]], 4)}</label>
-      <label class="opt">Sortie sous MM50 − ATR ${choix("oSortie", [["oui", "Oui (Novice)"], ["non", "Non"]], "oui")}</label>
-      <label class="opt">Butoir ${choix("oButoir", [[63, "3 mois"], [126, "6 mois (Novice)"], [252, "12 mois"]], 126)}</label>
-      <div><div style="font-size:14.5px;margin-bottom:6px">Filtres ajoutés</div><div class="coches">${Object.entries(NOMS_FILTRES).map(([k, l]) => `<label><input type="checkbox" value="${k}" class="oF"> ${l}</label>`).join("")}</div></div>
-      <label class="champ"><span>Nom (facultatif)</span><input id="oNom" placeholder="Nommé d'après les règles changées"></label>
-    </div>
-    <div class="erreur" id="err"></div>
-    <button class="btn" id="ok">Lancer l'essai</button><button class="btn sec" data-annuler>Annuler</button>`);
-  f.querySelector("#oMode").onchange = e => {
-    f.querySelector("#blocFourchettes").hidden = e.target.value !== "fourchettes";
-    f.querySelector("#blocScore").hidden = e.target.value === "fourchettes";
-  };
-  f.querySelector("#ok").onclick = async () => {
-    const r = {seuil: Number(f.querySelector("#oSeuil").value), poids_fond: Number(f.querySelector("#oPoids").value),
-               ignorer: [...f.querySelectorAll(".oQ:checked")].map(x => x.value), stop_atr: Number(f.querySelector("#oStop").value),
-               sortie_mm50: f.querySelector("#oSortie").value === "oui", butoir: Number(f.querySelector("#oButoir").value),
-               filtres: [...f.querySelectorAll(".oF:checked")].map(x => x.value)};
-    // On ne garde que ce qui diffère de Novice.
-    const regles = Object.fromEntries(Object.entries(r).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(REGLES_NOVICE[k])));
-    if (f.querySelector("#oMode").value === "fourchettes") {
-      // Par fourchettes : le score global, son seuil et ses poids ne servent plus.
-      delete regles.seuil; delete regles.poids_fond; delete regles.ignorer;
-      const actu = f.querySelector("#oActu").value, ana = Number(f.querySelector("#oAna").value);
-      regles.fourchettes = {indicateurs_min: Number(f.querySelector("#oInd").value), ...(ana ? {analystes_min: ana} : {}), ...(actu ? {actualite: actu} : {})};
-    }
-    const err = f.querySelector("#err");
-    if (!Object.keys(regles).length) return err.textContent = "Change au moins une règle : sinon, c'est Novice.";
-    if (regles.ignorer && regles.ignorer.length === 6) return err.textContent = "Il faut garder au moins une question.";
-    if (!await exigerJeton()) return;
-    const desc = decrireRegles(regles);
-    const essai = {id: "toi-" + Date.now().toString(36), nom: f.querySelector("#oNom").value.trim().slice(0, 60) || desc.charAt(0).toUpperCase() + desc.slice(1),
-                   par: "Antoine", cree_le: aujourdhui(), actif: true, idee: "", regles};
-    const b = f.querySelector("#ok"); b.disabled = true; b.textContent = "Enregistrement…";
-    try {
-      await ecrireEssais(l => l.push(essai), `Nouvel essai depuis l'appli : ${essai.nom}`);
-      D.essais = [...(D.essais || []), essai]; fermer(); vueEssais(); toast("Essai lancé : il démarre au prochain calcul du soir.");
-    } catch (x) { err.textContent = "Impossible : " + x.message; b.disabled = false; b.textContent = "Lancer l'essai"; }
-  };
-}
-
 // ------------------------------------------------------------------ Aides « ? »
 // Les phrases grises d'explication sont cachées (questionnaire du 25/09) : un
 // « ? » à côté du titre le plus proche les affiche à la demande.
@@ -1548,7 +1473,7 @@ const AIDES = {
   bac: "On ne peut pas rejouer le passé avec l'actualité de l'époque : le mélange des trois familles ne se mesure qu'en avançant. Chaque soir, sur les mêmes titres, Novice décide donc avec son carnet et avec trois variantes au plus : trois autres façons de peser ensemble les indicateurs, les chiffres et l'actualité. Le témoin, lui, achète sans juger : autant de titres que Novice, pris en tête du classement. Si le carnet ne fait pas mieux que le témoin, le jugement de Novice n'apporte rien. Trois variantes seulement : avec dix, l'une gagnerait par hasard. Rien à conclure avant 30 achats jugés.",
   chat: "Réponse rapide en quelques secondes, à partir des données du dernier calcul. « Approfondir avec Claude » lance une analyse avec recherche web, environ 30 secondes.",
   labo: "Novice décide avec son carnet ; « technique seul » achète la short list sans juger. Il faut environ 100 opérations closes pour qu'un écart de 10 points ne soit pas dû au hasard : avant, c'est trop tôt pour conclure.",
-  essais: "Ces essais datent d'avant le carnet : chacun applique une règle fixe à l'ancien score sur 100 (seuil, poids, stop). Ils restent pour comparer. Il achète et vend sur les mêmes titres que Novice, à 300 € par position, sans jamais modifier Novice. Verdict après ~100 opérations closes.",
+  essais: "Chaque essai copie tous les achats de Novice et ne change que la façon de tenir la position : perte plafonnée, sortie du système, limite par secteur, montant selon la nervosité du titre. Il ne modifie jamais Novice : c'est toi qui décides si une règle passe dans Novice.",
 };
 function aidesAuto() {
   for (const f of document.querySelectorAll(".foot:not([data-vu])")) {
@@ -1682,12 +1607,6 @@ function fiche(t) {
         return `<div class="q6"><span class="l">${l}<small>${esc(f.detail || "")}</small></span><span class="chip ${f.avis === "pour" ? "in" : f.avis === "contre" ? "out" : "neutre"}">${esc(f.avis || "?")} · ${nb(f.note, 0)}</span></div>`; }).join("")}</div>` : ""}
       <div class="card">${Q.map(([k, l]) => { const q = g.questions[k] || {}; return `<div class="q6 tappable" data-why><span class="n">${k}</span><span class="l">${l}<small class="why" hidden>${esc(q.detail)}</small></span><span class="p">${nb(q.points, 0)}<span class="muted" style="font-weight:500"> / ${q.max}</span></span></div>`; }).join("")}</div>
       <div class="foot" style="margin-top:-4px">Touche une question pour lire sa justification.${lec.modele ? ` Lecture de l'actualité : ${esc(lec.modele === "claude" ? "Claude, avec recherche web" : lec.modele)}.` : ""}</div>` : ""}
-    ${(() => { const p = ((D.filtres || {}).presse || {})[t], an = ((D.filtres || {}).analystes || {})[t];
-      if (!p && !an) return "";
-      return `<h2>Filtres du Labo</h2><div class="card">
-        ${p ? `<div class="row"><span>Presse sur 5 jours</span><b class="${p.euphorique ? "warn" : ""}">${p.articles_5j} articles${p.ton_moyen != null ? ", ton " + nb(p.ton_moyen, 1) : ""}${p.euphorique ? " · euphorique" : ""}</b></div>` : ""}
-        ${an ? `<div class="row" style="margin-top:8px"><span>Objectifs d'analystes, 30 jours</span><b class="${an.baisse ? "down" : "up"}">${an.baisse ? "baisse" : "aucune baisse"}</b></div>${an.detail.length ? `<div class="over" style="font-size:12px;margin-top:4px">${an.detail.map(esc).join(" · ")}</div>` : ""}` : ""}
-      </div>`; })()}
     ${(lec.sources || []).length ? `<h2>Sources lues</h2><div class="card sources">${lec.sources.slice(0, 12).map(x => `<a href="${lien(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.titre || x.url)}</a>`).join("")}</div>` : ""}
     ${((D.actus || {})[t] || []).length ? `<h2>Actus</h2><div class="list news">${D.actus[t].map((a, i) => `<a class="li" href="${lien(a.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit"><div class="t"><span class="kind">${esc(a.source || "")}</span><b>${esc(titreFr(t, i, a))}</b><span>${dateFr(a.date)}</span></div></a>`).join("")}</div>` : ""}`;
   ouvrir("fiche");
