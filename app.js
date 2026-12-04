@@ -1382,6 +1382,7 @@ function decrireRegles(r = {}) {
   if (r.stop_max_pct) l.push(`perte plafonnée à ${r.stop_max_pct} %`);
   if (r.copie_novice && r.sortie_mm50 === true) l.push("sortie du système remise (deux clôtures sous MM50 − ATR)");
   if (r.max_par_secteur) l.push(`${r.max_par_secteur} positions par secteur au plus`);
+  if (r.cible_pct) l.push(`vente dès +${r.cible_pct} %`);
   if (r.risque_max_eur) l.push(`montant engagé pour ne risquer que ${r.risque_max_eur} € par position`);
   if (r.butoir != null && r.butoir !== 126) l.push(`butoir ${Math.round(r.butoir / 21)} mois`);
   return l.length ? l.join(" · ") : "règles de Novice";
