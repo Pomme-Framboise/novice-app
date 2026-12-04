@@ -1637,11 +1637,37 @@ function vueActions() {
         <div style="text-align:center;margin-top:10px"><a href="#" data-supprimer="${esc(p.ticker)}" style="font-size:12.5px;color:var(--muted)">Supprimer (erreur de saisie)</a></div>
       </div>`; }).join("")
       : `<div class="card" style="margin-top:14px"><div class="empty">Aucune position en cours. Quand tu achètes chez Trade Republic, touche <b>+ Achat</b> : Novice calculera ton stop, ton niveau de vente et te donnera un verdict chaque soir.</div></div>`}
+    ${blocImpots()}
     <h2>Mes ventes</h2>
     <div class="list">${ventes.slice().reverse().map(v => `<div class="li"><div class="logo">${esc(v.ticker)}</div><div class="t"><b>${esc(v.nom)}</b><span>${dateFr(v.date_achat)} → ${dateFr(v.date_vente)} · ${esc(v.motif)}</span></div><div class="r ${classe(v.gain_eur)}">${pct(v.gain_pct)}<span>${eur(v.gain_eur, 2)}</span></div></div>`).join("") || `<div class="li"><div class="empty">Aucune vente.</div></div>`}</div>
-    ${ventes.length ? `<h2>Toi contre la règle</h2><div class="card"><div class="vsr"><span class="h">Titre</span><span class="h">Toi</span><span class="h">Règle aujourd'hui</span>
-      ${ventes.map(v => { const r = v.regle || {}; return `<span>${esc(v.ticker)}</span><b class="${classe(v.gain_pct)}">${pct(v.gain_pct)}</b><span>${pct(r.gain_brut_pct)} <span class="muted">(${r.etat === "vendue" ? "vendue " + dateFr(r.date_sortie) : "encore ouverte"})</span></span>`; }).join("")}</div>
+    ${ventes.some(v => v.regle) ? `<h2>Toi contre la règle</h2><div class="card"><div class="vsr"><span class="h">Titre</span><span class="h">Toi</span><span class="h">Règle aujourd'hui</span>
+      ${ventes.filter(v => v.regle).map(v => { const r = v.regle || {}; return `<span>${esc(v.ticker)}</span><b class="${classe(v.gain_pct)}">${pct(v.gain_pct)}</b><span>${pct(r.gain_brut_pct)} <span class="muted">(${r.etat === "vendue" ? "vendue " + dateFr(r.date_sortie) : "encore ouverte"})</span></span>`; }).join("")}</div>
       <div class="empty" style="margin-top:12px">« Toi » : gain net, frais compris (estimé quand tu ne l'as pas saisi). « Règle » : ce que donnerait aujourd'hui la règle du système sur le même achat, avant frais et change. ${ventes.length} opérations ne permettent aucune conclusion.</div></div>` : ""}`;
+}
+
+// ------------------------------------------------------------------ Impôts du compte-titres
+// Flat tax (prélèvement forfaitaire unique) sur les plus-values de cession de
+// valeurs mobilières, compte-titres ordinaire : 12,8 % d'impôt sur le revenu
+// et 18,6 % de prélèvements sociaux depuis la loi de financement de la
+// Sécurité sociale pour 2026 (17,2 % avant), soit 31,4 %. Le gain de chaque
+// vente est net des frais (Trade Republic : 1 € à l'achat, 1 € à la vente).
+// Estimation : la déclaration fait foi (formulaire 2074, case 3VG ou 3VH).
+const FISCALITE = {2025: {ir: 12.8, ps: 18.6}, 2026: {ir: 12.8, ps: 18.6}};
+function blocImpots() {
+  const mes = D.mes_positions || {}, an = new Date().getFullYear(), taux = FISCALITE[an] || FISCALITE[2026];
+  const ventes = (mes.ventes || []).filter(v => String(v.date_vente || "").startsWith(String(an)));
+  const net = ventes.reduce((s, v) => s + (v.gain_eur || 0), 0);
+  const latent = (mes.ouvertes || []).reduce((s, p) => s + ((p.avis || {}).gain_cours_pct != null ? (p.montant || 0) * p.avis.gain_cours_pct / 100 : 0), 0);
+  const impot = x => Math.max(0, x) * (taux.ir + taux.ps) / 100;
+  return `<h2>Impôts ${an}</h2><div class="card">
+    <div class="row"><span>Plus-values nettes de l'année<small style="display:block;font-size:12px;color:var(--muted)">gains moins pertes</small></span><b class="${classe(net)}">${eur(net, 2)}</b></div>
+    <div class="over" style="font-size:12.5px;margin-top:2px">${ventes.length} vente${ventes.length > 1 ? "s" : ""} en ${an}, frais compris</div>
+    ${net > 0 ? `<div class="row" style="margin-top:12px"><span>Impôt sur le revenu (${nb(taux.ir, 1)} %)</span><b>${nb(net * taux.ir / 100, 2)} €</b></div>
+      <div class="row" style="margin-top:6px"><span>Prélèvements sociaux (${nb(taux.ps, 1)} %)</span><b>${nb(net * taux.ps / 100, 2)} €</b></div>
+      <div class="row" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><span><b>À payer en ${an + 1}</b></span><b>${nb(impot(net), 2)} €</b></div>`
+    : `<div class="over" style="margin-top:10px">Aucun impôt : la moins-value de ${eur(-net, 2)} se reporte sur les plus-values des dix années suivantes (case 3VH).</div>`}
+    ${latent ? `<div class="over" style="font-size:12.5px;margin-top:12px">Positions en cours : ${eur(latent, 0)} non encore réalisés. Une vente avant le 31 décembre ${latent < 0 ? "réduirait" : "augmenterait"} l'impôt de l'année d'environ ${nb(Math.abs(impot(net + latent) - impot(net)), 0)} €.</div>` : ""}
+    <div class="over" style="font-size:12px;margin-top:10px">Estimation à la flat tax de ${nb(taux.ir + taux.ps, 1)} %. L'option pour le barème progressif peut être plus favorable selon tes revenus. À déclarer sur le formulaire 2074, case 3VG.</div></div>`;
 }
 
 // ------------------------------------------------------------------ Labo
