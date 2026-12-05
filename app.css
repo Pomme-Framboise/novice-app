@@ -5,15 +5,17 @@
 :root{
   /* Version 3 (25/09) : bleu nuit, toujours clair, esprit Revolut (cartes
      blanches sur fond gris très clair, grands chiffres, pastilles rondes). */
-  --bg:#F2F3F7; --surface:#FFFFFF; --surface2:#EEF0F5; --ink:#0E1526; --muted:#6B7385; --line:#E5E7EE;
-  --accent:#16233F; --on-accent:#FFFFFF; --accent-soft:#E6EBF5; --accent-vif:#3E6BE0;
-  --up:#0E8A50; --down:#D93025; --warn:#B8650A; --grey:#A7ADBB; --dash:#C9CDD6;
-  --ombre:0 1px 2px rgba(14,21,38,.04),0 4px 14px rgba(14,21,38,.05);
+  /* Version 4 (04/12) : maquette validée par Antoine. Fond chaud très clair,
+     cartes blanches sans ombre, Inter, couleur réservée au sens. */
+  --bg:#F7F7F5; --surface:#FFFFFF; --surface2:#F0F0EC; --ink:#101418; --muted:#5C6470; --line:#ECEBE6;
+  --accent:#13203A; --on-accent:#FFFFFF; --accent-soft:#E9ECF3; --accent-vif:#3E6BE0;
+  --up:#0B7A4B; --down:#C2372F; --warn:#A86200; --grey:#9AA1AB; --dash:#C9CDD6;
+  --ombre:none;
   color-scheme:light;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
-  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Arial,sans-serif;
   -webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
 body{overscroll-behavior-y:none}
 #app{position:relative;max-width:520px;margin:0 auto;height:100%;overflow:hidden;overflow:clip}
@@ -247,3 +249,83 @@ h2 .aide{margin-right:auto}
 .avis .q6{border-top:.5px solid var(--line)}
 .avis .q6 .n{color:var(--muted)}
 .li .t span{white-space:normal}
+
+/* ================= Version 4 : maquette du 04/12 ================= */
+h1{font-size:31px;letter-spacing:-.028em}
+h2{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--grey);margin:28px 22px 10px}
+h2 small{font-size:13px;text-transform:none;letter-spacing:0;font-weight:500;color:var(--muted)}
+.hd{padding:8px 22px 2px}
+.card,.list{border-radius:20px;box-shadow:none;margin:0 14px 10px}
+.li{padding:13px 16px;gap:13px}
+.li+.li::before{left:16px}
+.li .t b{font-size:15.5px;letter-spacing:-.01em}
+.li .t span{display:block;font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo{width:40px;height:40px;border-radius:12px;background:#fff;border:1px solid var(--line);font-size:10px;color:var(--accent)}
+.logo img{width:30px;height:30px;object-fit:contain}
+.logo.grand{width:52px;height:52px;border-radius:15px}
+.logo.grand img{width:40px;height:40px}
+.chip{background:none!important;padding:0;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.chip.neutre{color:var(--grey)}
+.big{font-size:36px;letter-spacing:-.035em}
+.big small{font-size:15px;color:var(--muted);font-weight:500;letter-spacing:0}
+.gear{box-shadow:none;background:var(--surface)}
+.seg{background:var(--surface2);border-radius:12px}
+.seg button.on{box-shadow:none}
+.btn{border-radius:14px}
+.scanbtn{border-radius:999px;height:36px;padding:0 16px}
+.tabs{height:calc(64px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 92%,transparent)}
+.views{bottom:calc(64px + env(safe-area-inset-bottom))}
+.tab{font-size:10.5px;gap:4px;color:var(--grey)}
+.tab.on{color:var(--ink)}
+.tab svg{width:24px;height:24px}
+.muted{color:var(--grey)}
+.phrase{font-size:23px;font-weight:600;letter-spacing:-.02em;line-height:1.28;padding:0 22px;margin-top:18px}
+.phrase .v{color:var(--up)} .phrase .r{color:var(--down)}
+.chiffres{display:flex;margin:18px 22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.chiffres div{flex:1;padding:12px 0}
+.chiffres div+div{border-left:1px solid var(--line);padding-left:16px}
+.chiffres b{display:block;font-size:19px;font-weight:600;letter-spacing:-.01em}
+.chiffres span{font-size:12px;color:var(--muted)}
+.chiffres.sans-bord{margin:14px 0 0;border-bottom:0}
+.pastille{position:absolute;top:12px;left:12px;width:9px;height:9px;border-radius:50%;background:var(--down);border:2px solid #fff;z-index:1}
+.lien-point{padding:2px 24px 0;font-size:13.5px}
+.lien-point a{color:var(--muted);text-decoration:none;font-weight:500}
+.marche{display:flex;gap:12px;align-items:center;margin-top:14px}
+.marche b{display:block;font-size:15px}
+.marche span{font-size:12.5px;color:var(--muted)}
+.entete h1{font-size:23px;letter-spacing:-.02em}
+.prix{display:flex;align-items:baseline;gap:10px;padding:14px 22px 6px;flex-wrap:wrap}
+.prix b{font-size:15px}
+.graphe{margin-top:6px}
+.decision .mot{font-size:23px;font-weight:700;letter-spacing:-.02em;margin-top:2px}
+.decision .texte{font-size:14.5px;line-height:1.52;margin-top:10px;color:#2A3038}
+.trois{display:flex;margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.trois div{flex:1}
+.trois span{display:block;font-size:12px;color:var(--muted)}
+.trois b{display:inline-flex;align-items:center;gap:6px;font-size:14px;margin-top:3px}
+.trois b::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.prevision{display:flex;gap:10px;margin-top:12px}
+.prevision div{flex:1;background:var(--bg);border-radius:14px;padding:11px 12px}
+.prevision span{display:block;font-size:11.5px;color:var(--muted)}
+.prevision b{display:block;font-size:14px;margin-top:3px}
+.avis{background:var(--bg)}
+.resume{margin-top:16px}
+.position .conseil{margin-top:14px;border-radius:16px;padding:13px 14px;background:var(--surface2)}
+.position .conseil.down{background:color-mix(in srgb,var(--down) 9%,#fff)}
+.position .conseil.down .row b{color:var(--down)}
+.position .conseil.up .row b{color:var(--up)}
+.position .conseil.warn .row b{color:var(--warn)}
+.position .conseil p{font-size:14px;line-height:1.5;margin:6px 0 0}
+.detail{margin-top:10px}
+.detail summary{font-size:13px;color:var(--muted);cursor:pointer;font-weight:500}
+.niveaux{display:flex;margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.niveaux div{flex:1}
+.niveaux b{display:block;font-size:15px;font-weight:600}
+.niveaux span{font-size:12px;color:var(--muted)}
+.boutons{display:flex;gap:8px;margin-top:14px}
+.boutons .btn{margin:0;flex:1;padding:13px 0;font-size:15px}
+.boutons .btn.sec{color:var(--ink)}
+.discret{display:block;text-align:center;margin-top:12px;font-size:12.5px;color:var(--grey);text-decoration:none}
+.levels div{background:var(--bg)}
+.position .conseil .regle{font-size:12.5px;color:var(--muted)}

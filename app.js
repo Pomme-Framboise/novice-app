@@ -26,6 +26,13 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 const nb = (v, d = 1) => v == null || isNaN(v) ? "—" : Number(v).toFixed(d).replace(".", ",");
 const pct = (v, d = 1) => v == null || isNaN(v) ? "—" : (v > 0 ? "+" : "") + nb(v, d) + " %";
 const eur = (v, d = 0) => v == null || isNaN(v) ? "—" : (v > 0 ? "+" : "") + nb(v, d) + " €";
+// Logo d'une entreprise : téléchargé et chiffré dans le paquet par la
+// publication (le site qui fournit les logos ne voit jamais l'appli) ; à
+// défaut, les initiales du code.
+const logo = (t, cl = "") => { const src = (typeof D !== "undefined" && D && D.logos || {})[t];
+  return `<div class="logo${cl ? " " + cl : ""}">${src ? `<img src="${src}" alt="">` : esc(String(t || "").split(".")[0].slice(0, 4))}</div>`; };
+// Nom d'usage, sans la forme juridique : « Hewlett Packard Enterprise » plutôt que « … Company ».
+const nomCourt = n => String(n || "").replace(/,?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Company|Co\.|plc|PLC|S\.?A\.?|SE|N\.V\.|AG|SpA|S\.p\.A\.|Ltd\.?|Limited|Holdings?|Group)$/i, "").replace(/,?\s+(Inc\.?|Corporation|Company|plc|SA|SE|N\.V\.|AG)$/i, "").trim();
 const classe = v => v > 0 ? "up" : v < 0 ? "down" : "";
 const dateFr = s => { if (!s) return "—"; const [a, m, j] = s.slice(0, 10).split("-"); return `${j}/${m}`; };
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -294,13 +301,12 @@ const MARQUE = (couleur = "#16233F", fond = "#FFFFFF") => `<svg viewBox="0 0 120
 
 // ------------------------------------------------------------------ structure
 const ICONES = {
-  accueil: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-  novice: '<path d="M21 12.5A9 9 0 1 1 11.5 3v9.5z"/><path d="M15 3.3a9 9 0 0 1 5.7 5.7H15z"/>',
-  marches: '<path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/>',
+  accueil: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
+  marches: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
   actions: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
-  labo: '<path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>'
+  novice: '<path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 19l-5-3-5 3 1.4-6.2L4 9l5.8-.7z"/>'
 };
-const LIBELLES = {accueil: "Accueil", novice: "Novice", marches: "Marchés", actions: "Mes actions", labo: "Labo"};
+const LIBELLES = {accueil: "Aujourd'hui", marches: "Idées", actions: "Mes actions", novice: "Novice"};
 
 function afficher() {
   const alerte = (D.mes_positions.ouvertes || []).some(p => ["Alerte", "Sortir"].includes((p.verdict || {}).verdict));
@@ -310,7 +316,6 @@ function afficher() {
       <section class="view" id="v-novice" hidden></section>
       <section class="view" id="v-marches" hidden></section>
       <section class="view" id="v-actions" hidden></section>
-      <section class="view" id="v-labo" hidden></section>
     </div>
     <section class="sub" id="s-fiche"></section>
     <section class="sub" id="s-resultats"></section>
@@ -591,8 +596,8 @@ const nombre = v => parseFloat(String(v).replace(",", ".").replace(/\s/g, ""));
 async function achat() {
   if (!await exigerJeton()) return;
   const suggestions = [...new Set([...(R().short_list || []).map(t => t.ticker), ...(D.novice.positions || []).map(p => p.ticker)])];
-  const {f, fermer} = feuille(`<h3>J'ai acheté</h3>
-    <p>Novice calculera ton stop, ton niveau de vente et te donnera un verdict chaque soir.</p>
+  const {f, fermer} = feuille(`<h3>Je suis entré</h3>
+    <p>Novice suivra la position chaque soir et te dira quand sortir.</p>
     <label class="champ"><span>Action : tape son nom (Airbus, Nvidia…) ou son code</span><input id="cherche" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Nom de l'entreprise"></label>
     <div class="list" id="resultats" style="margin-top:6px"></div>
     <input type="hidden" id="tk"><input type="hidden" id="nm">
@@ -613,7 +618,7 @@ async function achat() {
     const code = q.toUpperCase().replace(/\s/g, "");
     // Code libre seulement si rien n'est trouvé : un nom tapé n'est pas un code.
     const libre = !l.length && /^[A-Z0-9^.\-]{1,15}$/.test(code);
-    zone.innerHTML = l.map(([t, n, p]) => `<div class="li tappable" data-t="${esc(t)}" data-n="${esc(n)}"><div class="logo">${esc(t)}</div><div class="t"><b style="white-space:normal">${esc(n)}</b><span>${esc(t)} · ${esc(p === "US" ? "New York" : placeDe(t)[0])}</span></div></div>`).join("")
+    zone.innerHTML = l.map(([t, n, p]) => `<div class="li tappable" data-t="${esc(t)}" data-n="${esc(n)}">${logo(t)}<div class="t"><b style="white-space:normal">${esc(n)}</b><span>${esc(t)} · ${esc(p === "US" ? "New York" : placeDe(t)[0])}</span></div></div>`).join("")
       + (libre && q.length >= 1 ? `<div class="li tappable" data-t="${esc(code)}" data-n="${esc(code)}"><div class="t"><b>Utiliser le code ${esc(code)}</b><span>Seulement si c'est bien son code Yahoo (exemple : SAF.PA)</span></div></div>` : "")
       + (!l.length && !libre ? `<div class="li sans-logo"><div class="t"><span>Aucun titre trouvé. Essaie un autre mot, ou tape son code Yahoo (exemple : SAF.PA).</span></div></div>` : "");
     zone.querySelectorAll("[data-t]").forEach(x => x.onclick = () => choisir(x.dataset.t, x.dataset.n));
@@ -691,14 +696,14 @@ async function vente(ticker) {
   if (!await exigerJeton()) return;
   const p = (D.mes_positions.ouvertes || []).find(x => x.ticker === ticker); if (!p) return;
   const v = p.verdict || {};
-  const {f, fermer} = feuille(`<h3>J'ai vendu ${esc(p.nom || ticker)}</h3>
+  const {f, fermer} = feuille(`<h3>Je suis sorti de ${esc(p.nom || ticker)}</h3>
     <p>Verdict de Novice ce soir : <b>${esc(v.verdict || "?")}</b>${v.raison ? " (" + esc(v.raison) + ")" : ""}. Il comparera ta vente à ce que dit la règle.</p>
     <div class="champs2"><label class="champ"><span>Date de vente</span><input id="dt" type="date" value="${aujourdhui()}"></label>
       <label class="champ"><span>Prix de vente par action${p.prix_eur ? " en €" : ""}</span><input id="px" inputmode="decimal" value="${v.dernier_cours && (!p.prix_eur || p.devise === "EUR") ? nb(v.dernier_cours, 2) : ""}"></label></div>
     <label class="champ"><span>Gain réel en € affiché par Trade Republic (facultatif, sinon estimé)</span><input id="ge" inputmode="decimal"></label>
     <label class="champ"><span>Pourquoi ? (facultatif)</span><input id="mo" placeholder="signal de sortie, besoin du capital…"></label>
     <div class="erreur" id="err"></div>
-    <button class="btn" id="ok">Enregistrer la vente</button><button class="btn sec" data-annuler>Annuler</button>`);
+    <button class="btn" id="ok">Enregistrer la sortie</button><button class="btn sec" data-annuler>Annuler</button>`);
   f.querySelector("#ok").onclick = async () => {
     const prixVente = nombre(f.querySelector("#px").value), date = f.querySelector("#dt").value, err = f.querySelector("#err");
     if (!(prixVente > 0) || !date) return err.textContent = "Prix et date de vente sont obligatoires.";
@@ -720,7 +725,7 @@ async function vente(ticker) {
       await ecrireMesPositions(mes, sha, `Vente de ${ticker} enregistrée depuis l'appli`);
       fermer();
       D.mes_positions = {...D.mes_positions, ouvertes: mes.ouvertes, ventes: mes.ventes}; vueActions(); vueAccueil();
-      toast(`Vente de ${ticker} enregistrée.`);
+      toast(`Sortie de ${ticker} enregistrée.`);
       suivre("publier.yml", depuis, "Comparaison à la règle");
     } catch (e) { err.textContent = e.message; f.querySelector("#ok").disabled = false; }
   };
@@ -1068,10 +1073,10 @@ function surveillance() {
     .sort((a, b) => (b.score_global || 0) - (a.score_global || 0));
 }
 function ligneSurveillance(t) {
-  if (t.decision) return `<div class="li tappable" data-fiche="${esc(t.ticker)}"><div class="logo">${esc(t.ticker)}</div><div class="t"><b>${esc(t.nom)}</b>
+  if (t.decision) return `<div class="li tappable" data-fiche="${esc(t.ticker)}">${logo(t.ticker)}<div class="t"><b>${esc(t.nom)}</b>
     <span>${esc(t.decision.situation_titre || "")}</span></div>${chipAction(t.decision.action)}</div>`;
   const seuil = seuilDe(t), manque = Math.max(0, seuil - (t.score_global || 0)), pf = pointFaible(t.ticker);
-  return `<div class="li tappable" data-fiche="${esc(t.ticker)}"><div class="logo">${esc(t.ticker)}</div><div class="t"><b>${esc(t.nom)}</b>
+  return `<div class="li tappable" data-fiche="${esc(t.ticker)}">${logo(t.ticker)}<div class="t"><b>${esc(t.nom)}</b>
     <span>il manque ${nb(manque, 0)} point${manque >= 1.5 ? "s" : ""}${pf ? ` · point faible : ${NOMS_Q[pf.k] || pf.k} ${nb(pf.q.points, 0)}/${pf.q.max}` : ""}</span>
     <div class="jauge"><i style="width:${Math.min(100, (t.score_global || 0) / seuil * 100)}%"></i></div></div>
     <div class="r">${nb(t.score_global, 0)}<span>seuil ${seuil}</span></div></div>`;
@@ -1083,7 +1088,7 @@ const blocSurveillance = (titre = "En surveillance") => { const l = surveillance
 // Mouvements de Novice décidés par le dernier calcul.
 function mouvements() {
   const nov = R().novice || {};
-  const ligne = (t, texte, chip) => `<div class="li tappable" data-fiche="${esc(t)}"><div class="logo">${esc(t)}</div><div class="t"><b>${esc(nomDe(t))}</b><span>${texte}</span></div>${chip}</div>`;
+  const ligne = (t, texte, chip) => `<div class="li tappable" data-fiche="${esc(t)}">${logo(t)}<div class="t"><b>${esc(nomDe(t))}</b><span>${texte}</span></div>${chip}</div>`;
   return [
     ...(nov.achats_maintenant || []).map(t => { const p = (D.novice.positions || []).find(x => x.ticker === t && x.etat !== "vendue") || {};
       return ligne(t, `acheté ${p.prix_entree ? "à " + nb(p.prix_entree, 2) : "en séance"} · 300 €`, '<span class="chip in">Achat</span>'); }),
@@ -1113,44 +1118,53 @@ function carteDuJour(r, genere) {
 }
 
 function vueAccueil() {
-  const r = R(), maintenant = new Date();
-  const genere = r.genere_le ? new Date(r.genere_le) : null;
+  const r = R(), maintenant = new Date(), genere = r.genere_le ? new Date(r.genere_le) : null;
   const vieux = genere && (maintenant - genere) > 3 * JOUR_MS;
-  const b = bilanDe("novice"), mes = D.mes_positions.ouvertes || [];
+  const b = bilanDe("novice"), mes = D.mes_positions.ouvertes || [], nov = r.novice || {};
   const c = courbes(), a = aligner({novice: c.novice, hasard: c.hasard || [], indice: c.indice || []});
-  const dernierHasard = a.out.hasard.at(-1) ?? 0, dernierIndice = a.out.indice.at(-1) ?? 0;
-  const top = (r.short_list || []).slice().sort((x, y) => (y.score_global || 0) - (x.score_global || 0)).slice(0, 3);
-  const mv = mouvements();
-
+  const etudies = [...(r.short_list || []), ...(r.autres_titres || [])];
+  const decides = etudies.filter(t => t.decision && t.type_de_cas !== "entrainement");
+  const ordre = {acheter: 0, attendre: 1, eviter: 2};
+  decides.sort((x, y) => (ordre[x.decision.action] ?? 3) - (ordre[y.decision.action] ?? 3));
+  const alertes = mes.filter(p => ["sortirais", "degrade"].includes((p.avis || {}).niveau));
+  const achats = [...(nov.achats_maintenant || []), ...(nov.achats_demain || [])], ventes = nov.ventes_demain || [];
+  const noms = l => l.length > 2 ? `${esc(nomCourt(nomDe(l[0])))} et ${l.length - 1} autres` : l.map(t => esc(nomCourt(nomDe(t)))).join(" et ");
+  const parts = [];
+  if (alertes.length) parts.push(`te conseille de <span class="r">sortir de ${noms(alertes.map(p => p.ticker))}</span>`);
+  if (achats.length) parts.push(`<span class="v">achète ${noms(achats)}</span>`);
+  if (ventes.length) parts.push(`<span class="r">vend ${noms(ventes)}</span>`);
+  const sp = (r.regimes || {})["^GSPC"];
+  const phrase = parts.length ? parts.join(parts.length > 2 ? ", " : " et ") : (sp === "ROUGE" ? "ne bouge pas : le marché américain est en régime rouge" : "n'achète rien et ne vend rien");
+  const salut = maintenant.getHours() >= 18 || maintenant.getHours() < 5 ? "Bonsoir" : "Bonjour";
+  const valeur = etudies.filter(t => t.type_de_cas === "valeur").length;
+  const ligneDec = t => `<div class="li tappable" data-fiche="${esc(t.ticker)}">${logo(t.ticker)}<div class="t"><b>${esc(t.nom)}</b><span>${esc(t.decision.situation_titre || "")}</span></div>${chipAction(t.decision.action)}</div>`;
   $("#v-accueil").innerHTML = `
-    <div class="hd"><div><div class="over">${dateLongue(maintenant)}${D.publie_le ? ` · cours de ${heureDe(D.publie_le)}` : ""}</div><h1>Aujourd'hui</h1></div>
+    <div class="hd"><div><div class="over">${dateLongue(maintenant).replace(/^./, x => x.toUpperCase())}</div><h1>${salut} Antoine</h1></div>
       <button class="gear" data-open="appli" aria-label="Réglages de l'appli">${ROUE}</button></div>
-    ${vieux ? `<div class="bandeau" style="margin-top:12px">Le calcul du soir n'a pas tourné depuis le ${dateFr(r.genere_le)}. Les chiffres ci-dessous datent de ce jour-là.</div>` : ""}
-    ${carteDuJour(r, genere)}
+    ${vieux ? `<div class="bandeau" style="margin-top:12px">Le calcul du soir n'a pas tourné depuis le ${dateFr(r.genere_le)}. Les chiffres datent de ce jour-là.</div>` : ""}
+    ${genere ? `<div class="phrase">Ce soir, Novice ${phrase}.</div>
+    <div class="chiffres"><div><b>${etudies.length}</b><span>titres étudiés</span></div><div><b>${valeur}</b><span>sous-évalués</span></div>
+      <div><b class="${sp === "ROUGE" ? "down" : sp === "VERT" ? "up" : "warn"}">${esc((sp || "—").charAt(0) + (sp || "").slice(1).toLowerCase())}</b><span>marché américain</span></div></div>` : ""}
 
-    <h2>Mes actions <small data-go="actions">Tout voir</small></h2>
-    <div class="list">${mes.length ? mes.map(p => { const v = p.verdict || {};
-        return `<div class="li tappable" data-go="actions"><div class="logo">${esc(p.ticker)}</div><div class="t"><b>${esc(p.nom || p.ticker)}</b><span>${v.dernier_cours ? pct((v.dernier_cours / p.prix - 1) * 100) + " · " : ""}${esc((p.avis || {}).conclusion || v.raison || "")}</span></div>${chipAvis(p.avis) || chipVerdict(v.verdict)}</div>`; }).join("")
-      : `<div class="li sans-logo"><div class="t"><span>Aucune position en cours chez Trade Republic.</span></div></div>`}</div>
+    <h2>${alertes.length ? "À faire" : "Mes positions"} <small data-go="actions">Tout voir</small></h2>
+    <div class="list">${mes.length ? mes.map(p => { const av = p.avis || {}, alerte = alertes.includes(p);
+        return `<div class="li tappable" data-go="actions">${alerte ? '<span class="pastille"></span>' : ""}${logo(p.ticker)}<div class="t"><b>${alerte ? (av.niveau === "sortirais" ? "Sortir de " : "Surveiller ") : ""}${esc(nomCourt(p.nom || p.ticker))}</b><span>${esc(av.conclusion || "")}</span></div><div class="r ${classe(av.gain_cours_pct)}">${pct(av.gain_cours_pct)}</div></div>`; }).join("")
+      : `<div class="li sans-logo"><div class="t"><span>Aucune position en cours.</span></div></div>`}</div>
 
-    <h2>Portefeuille de Novice</h2>
+    <h2>Décisions du soir <small data-go="marches">Tout voir</small></h2>
+    <div class="list">${decides.length ? decides.slice(0, 6).map(ligneDec).join("") : `<div class="li sans-logo"><div class="t"><span>Pas de décision de Novice dans ce calcul.</span></div></div>`}</div>
+    ${genere ? `<div class="lien-point"><a href="#" id="ouvrirPoint">${titrePoint(r)} ›</a></div>` : ""}
+
+    <h2>Portefeuille de Novice <small data-go="novice">Détail</small></h2>
     <div class="card">
-      <div class="over">Gain net depuis le ${dateFr(D.novice.lance_le)}</div>
-      <div style="margin-top:8px" class="big ${classe(gainTotal(b))}">${eur(gainTotal(b))}</div>
-      <div style="margin-top:6px;font-size:13.5px" class="muted">Hasard ${eur(dernierHasard)} · Indice ${eur(dernierIndice)}</div>
-      ${a.dates.length > 1 ? `<svg id="courbeAccueil" viewBox="0 0 320 120" width="100%" height="120" style="display:block;margin-top:14px"></svg>
-        <div class="legend"><span><i style="background:var(--accent)"></i>Novice</span><span><i style="background:var(--grey)"></i>Hasard</span><span><i style="background:var(--dash)"></i>Indice</span></div>`
-        : `<div class="empty" style="margin-top:12px">La courbe apparaîtra après le premier achat de Novice.</div>`}
-      <div class="stats">
-        <div class="stat"><b>${b.positions_ouvertes || 0}<span style="font-size:12px;color:var(--muted)"> / 20</span></b><span>positions</span></div>
-        <div class="stat"><b>${b.operations_closes || 0}</b><span>opérations closes</span></div>
-        <div class="stat"><b class="${classe(b.gain_net_moyen_pct)}">${pct(b.gain_net_moyen_pct)}</b><span>gain net moyen</span></div>
-      </div>
-    </div>
-
-    ${blocSurveillance()}`;
+      <div class="over">Depuis le ${dateFr(D.novice.lance_le)}, frais compris</div>
+      <div class="row" style="justify-content:flex-start;align-items:baseline;gap:10px;margin-top:6px"><span class="big ${classe(gainTotal(b))}">${eur(gainTotal(b))}</span>
+        <span class="over">hasard ${eur(a.out.hasard.at(-1) ?? 0)} · indice ${eur(a.out.indice.at(-1) ?? 0)}</span></div>
+      ${a.dates.length > 1 ? `<svg id="courbeAccueil" viewBox="0 0 320 96" width="100%" height="96" style="display:block;margin-top:12px"></svg>` : ""}
+      <div class="chiffres sans-bord"><div><b>${b.positions_ouvertes || 0}</b><span>positions</span></div><div><b>${b.operations_closes || 0}</b><span>ventes</span></div><div><b class="${classe(b.gain_net_moyen_pct)}">${pct(b.gain_net_moyen_pct)}</b><span>par vente</span></div></div>
+    </div>`;
   const svg = $("#courbeAccueil");
-  if (svg) traceLignes(svg, [{d: a.out.novice, c: css("--accent"), w: 2}, {d: a.out.hasard, c: css("--grey")}, {d: a.out.indice, c: css("--dash"), dash: 1}], 316, 118, 0);
+  if (svg) traceLignes(svg, [{d: a.out.novice, c: css("--accent"), w: 2}, {d: a.out.indice, c: css("--dash"), dash: 1}], 316, 94, 0);
   const o = $("#ouvrirPoint"); if (o) o.onclick = ev => { ev.preventDefault(); pointDuSoir(true); };
 }
 
@@ -1194,12 +1208,12 @@ async function pointDuSoir(force = false) {
     <div class="foot" style="margin-top:0">${b.positions_ouvertes || 0} position${(b.positions_ouvertes || 0) > 1 ? "s" : ""} en cours · gain net ${eur(gainTotal(b))}${b.operations_closes ? ` · ${b.operations_closes} opérations closes, ${pct(b.gain_net_moyen_pct)} en moyenne` : ""}</div>
 
     ${mes.length ? `<h2>Mes actions</h2><div class="list">${mes.map(p => { const v = p.verdict || {};
-      return `<div class="li"><div class="logo">${esc(p.ticker)}</div><div class="t"><b>${esc(p.nom || p.ticker)}</b><span>${esc(v.raison || "")}</span></div>${chipVerdict(v.verdict)}</div>`; }).join("")}</div>` : ""}
+      const a = p.avis || {}; return `<div class="li">${logo(p.ticker)}<div class="t"><b>${esc(nomCourt(p.nom || p.ticker))}</b><span>${esc(a.conseil ? (a.conseil === "sortir" ? "Novice sortirait" : "Novice garderait") : v.raison || "")}</span></div><div class="r ${classe(a.gain_cours_pct)}">${pct(a.gain_cours_pct)}</div></div>`; }).join("")}</div>` : ""}
 
-    ${surveillance().length ? blocSurveillance() : `<h2>Les mieux notés</h2>
-    <div class="list">${top.map(t => `<div class="li"><div class="logo">${esc(t.ticker)}</div><div class="t"><b>${esc(t.nom)}</b><span>${esc(t.motif || t.statut || "")}</span></div><div class="r">${nb(t.score_global, 0)}<span>sur 100</span></div></div>`).join("")}</div>`}
+    ${(() => { const l = [...(r.short_list || []), ...(r.autres_titres || [])].filter(t => t.decision && t.type_de_cas !== "entrainement").slice(0, 6);
+      return l.length ? `<h2>Décisions du soir</h2><div class="list">${l.map(t => `<div class="li tappable" data-fiche="${esc(t.ticker)}">${logo(t.ticker)}<div class="t"><b>${esc(t.nom)}</b><span>${esc(t.decision.situation_titre || "")}</span></div>${chipAction(t.decision.action)}</div>`).join("")}</div>` : ""; })()}
 
-    ${faits.length ? `<h2>À retenir</h2><div class="list">${faits.map(([t, x]) => `<div class="li"><div class="logo">${esc(t)}</div><div class="t"><span style="color:var(--ink);font-size:14px;line-height:1.4;display:block">${esc(x)}</span></div></div>`).join("")}</div>
+    ${faits.length ? `<h2>À retenir</h2><div class="list">${faits.map(([t, x]) => `<div class="li">${logo(t)}<div class="t"><span style="color:var(--ink);font-size:14px;line-height:1.4;display:block">${esc(x)}</span></div></div>`).join("")}</div>
       <div class="foot" style="margin-top:0">Lu sur le web par Claude pendant le calcul.</div>` : ""}
 
     <button class="btn">Continuer</button>
@@ -1217,7 +1231,7 @@ function vueNovice() {
     <div class="hd"><div class="row" style="gap:14px;justify-content:flex-start"><div class="avatar lg">${MARQUE()}</div><div><h1>Novice</h1><div class="over">Ta méthode, appliquée chaque soir</div></div></div>
       <button class="gear" data-open="regles" aria-label="Règles de Novice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Règles</button>
     </div>
-    <div style="padding:0 16px"><div class="seg"><button class="on" data-s="nov-apercu">Aperçu</button><button data-s="nov-carnet">Carnet</button><button data-s="nov-essais">Essais</button></div></div>
+    <div style="padding:0 16px"><div class="seg"><button class="on" data-s="nov-apercu">Aperçu</button><button data-s="nov-carnet">Carnet</button><button data-s="nov-essais">Essais</button><button data-s="nov-labo">Labo</button></div></div>
     <div id="nov-apercu">
       <div class="card" style="margin-top:14px"><div class="over">Pose ta question à Novice <button class="aide" type="button" data-aide="chat">?</button></div>
         <div class="msgs" id="msgs"></div>
@@ -1236,11 +1250,11 @@ function vueNovice() {
         <div class="prog"><i style="width:${Math.min(100, (b.operations_closes || 0))}%"></i></div>
         <div class="over" style="margin-top:6px;font-size:12px">${b.operations_closes || 0} / 100 opérations closes avant de juger</div>
       </div>
-      ${blocMarche()}
     </div>
     <div id="nov-carnet" hidden></div>
-    <div id="nov-essais" hidden></div>`;
-  segments($("#v-novice"), ["nov-apercu", "nov-carnet", "nov-essais"]);
+    <div id="nov-essais" hidden></div>
+    <div id="nov-labo" hidden></div>`;
+  segments($("#v-novice"), ["nov-apercu", "nov-carnet", "nov-essais", "nov-labo"]);
   vueCarnet();
   vueEssais();
   brancherConversation();
@@ -1249,9 +1263,9 @@ function vueNovice() {
   const bloc = (titre, liste, rendu) => liste.length ? `<div class="group-t">${titre} · ${liste.length}</div><div class="list">${liste.map(rendu).join("")}</div>` : "";
   $("#s-resultats").innerHTML = `<button class="back" data-close>‹ Novice</button><div class="hd"><h1>Résultats</h1></div>
     ${pos.length ? "" : `<div class="card" style="margin-top:14px"><div class="empty">Novice n'a encore rien acheté.</div></div>`}
-    ${bloc("Achats prévus demain", pos.filter(p => p.etat === "en attente"), p => `<div class="li tappable" data-fiche="${esc(p.ticker)}"><div class="logo">${esc(p.ticker)}</div><div class="t"><b>${esc(p.nom)}</b><span>signal du ${dateFr(p.date_signal)} · score ${nb(p.score_global, 0)}</span></div><span class="chip in">Demain</span></div>`)}
-    ${bloc("En cours", pos.filter(p => ["ouverte", "vente demain"].includes(p.etat)), p => `<div class="li tappable" data-fiche="${esc(p.ticker)}"><div class="logo">${esc(p.ticker)}</div><div class="t"><b>${esc(p.nom)}</b><span>${p.etat === "vente demain" ? "vente demain à l'ouverture" : `séance ${p.seances} · marge avant sortie ${pct(p.marge_avant_sortie_pct)}`}</span></div><div class="r ${classe(p.gain_eur)}">${pct(p.gain_pct)}<span>${eur(p.gain_eur, 2)}</span></div></div>`)}
-    ${bloc("Vendues", pos.filter(p => p.etat === "vendue"), p => `<div class="li tappable" data-fiche="${esc(p.ticker)}"><div class="logo">${esc(p.ticker)}</div><div class="t"><b>${esc(p.nom)}</b><span>${dateFr(p.date_entree)} → ${dateFr(p.date_sortie)} · ${esc(p.motif)}</span></div><div class="r ${classe(p.gain_eur)}">${pct(p.gain_pct)}<span>${eur(p.gain_eur, 2)}</span></div></div>`)}`;
+    ${bloc("Achats prévus demain", pos.filter(p => p.etat === "en attente"), p => `<div class="li tappable" data-fiche="${esc(p.ticker)}">${logo(p.ticker)}<div class="t"><b>${esc(p.nom)}</b><span>signal du ${dateFr(p.date_signal)} · score ${nb(p.score_global, 0)}</span></div><span class="chip in">Demain</span></div>`)}
+    ${bloc("En cours", pos.filter(p => ["ouverte", "vente demain"].includes(p.etat)), p => `<div class="li tappable" data-fiche="${esc(p.ticker)}">${logo(p.ticker)}<div class="t"><b>${esc(p.nom)}</b><span>${p.etat === "vente demain" ? "vente demain à l'ouverture" : `séance ${p.seances} · marge avant sortie ${pct(p.marge_avant_sortie_pct)}`}</span></div><div class="r ${classe(p.gain_eur)}">${pct(p.gain_pct)}<span>${eur(p.gain_eur, 2)}</span></div></div>`)}
+    ${bloc("Vendues", pos.filter(p => p.etat === "vendue"), p => `<div class="li tappable" data-fiche="${esc(p.ticker)}">${logo(p.ticker)}<div class="t"><b>${esc(p.nom)}</b><span>${dateFr(p.date_entree)} → ${dateFr(p.date_sortie)} · ${esc(p.motif)}</span></div><div class="r ${classe(p.gain_eur)}">${pct(p.gain_pct)}<span>${eur(p.gain_eur, 2)}</span></div></div>`)}`;
 
   const regle = (l, v) => `<div class="set">${l}<span class="v">${v}</span></div>`;
   $("#s-regles").innerHTML = `<button class="back" data-close>‹ Novice</button><div class="hd"><h1>Règles de Novice</h1></div>
@@ -1297,8 +1311,9 @@ function blocBilanIndicateurs() {
 }
 
 // Le carnet de situations : la décision de Novice sur un titre ou une position.
-const ACTIONS = {acheter: ["J'achète", "in"], attendre: ["J'attends", "al"], eviter: ["Je n'y vais pas", "neutre"],
-                 garder: ["Je garde", "in"], sortir: ["Je sors", "out"]};
+const ACTIONS = {acheter: ["Achète", "in"], attendre: ["Attend", "al"], eviter: ["Passe", "neutre"],
+                 garder: ["Garde", "in"], sortir: ["Sort", "out"]};
+const ACTIONS_LONGUES = {acheter: "Acheter", attendre: "Attendre", eviter: "Ne pas y aller", garder: "Garder", sortir: "Sortir"};
 const chipAction = a => ACTIONS[a] ? `<span class="chip ${ACTIONS[a][1]}">${ACTIONS[a][0]}</span>` : "";
 const TYPES_SITUATION = {achat: "J'achète", attente: "J'attends", evitement: "Je n'y vais pas", conservation: "Je garde", sortie: "Je sors"};
 function vueCarnet() {
@@ -1312,7 +1327,7 @@ function vueCarnet() {
       return l.length ? `<div class="group-t">${lib} · ${l.length}</div><div class="list">${l.map(s => `<div class="li sans-logo tappable" data-situation="${esc(s.id)}"><div class="t"><b style="white-space:normal">${esc(s.titre)}</b><span>${bilan(s.bilan)}</span></div><span class="chev">›</span></div>`).join("")}</div>` : ""; }).join("")}
     ${blocBilanIndicateurs()}
     ${(c.historique || []).length ? `<div class="group-t">Journal du carnet</div><div class="list">${c.historique.slice(-8).reverse().map(h => `<div class="li sans-logo"><div class="t"><b style="white-space:normal">${dateFr(h.date)} · ${esc(h.type)}${h.situation && h.situation !== "carnet" ? " : " + esc(h.situation) : ""}</b><span>${esc(h.pourquoi)}</span></div></div>`).join("")}</div>` : ""}
-    ${(D.decisions || []).length ? `<div class="group-t">Dernières décisions</div><div class="list">${D.decisions.slice(-12).reverse().map(x => `<div class="li tappable" data-fiche="${esc(x.ticker)}"><div class="logo">${esc(x.ticker)}</div><div class="t"><b>${dateFr(x.date)} · ${esc((sits.find(s => s.id === x.situation) || {}).titre || "Cas hors carnet")}</b><span>${"bonne" in x ? (x.bonne ? "Jugée juste" : "Jugée fausse") + " (" + pct(x.ecart_indice_pct ?? x.rendement_10_seances_pct) + " face à son indice en 10 séances)" : "Pas encore jugée"}</span></div>${chipAction(x.action)}</div>`).join("")}</div>` : ""}`;
+    ${(D.decisions || []).length ? `<div class="group-t">Dernières décisions</div><div class="list">${D.decisions.slice(-12).reverse().map(x => `<div class="li tappable" data-fiche="${esc(x.ticker)}">${logo(x.ticker)}<div class="t"><b>${dateFr(x.date)} · ${esc((sits.find(s => s.id === x.situation) || {}).titre || "Cas hors carnet")}</b><span>${"bonne" in x ? (x.bonne ? "Jugée juste" : "Jugée fausse") + " (" + pct(x.ecart_indice_pct ?? x.rendement_10_seances_pct) + " face à son indice en 10 séances)" : "Pas encore jugée"}</span></div>${chipAction(x.action)}</div>`).join("")}</div>` : ""}`;
   el.querySelectorAll("[data-situation]").forEach(x => x.onclick = () => {
     const s = sits.find(y => y.id === x.dataset.situation); if (!s) return;
     feuille(`<h3>${esc(s.titre)}</h3>
@@ -1326,20 +1341,26 @@ function vueCarnet() {
   });
 }
 // Bloc « décision de Novice » d'une fiche ou d'une liste.
-function blocDecision(d) {
+function blocDecision(d, g) {
   if (!d) return "";
-  return `<div class="card"><div class="row"><b style="font-size:15px">La décision de Novice</b>${chipAction(d.action)}</div>
-    <div class="over" style="margin:6px 0 8px">Situation reconnue : ${esc(d.situation_titre || "cas hors carnet")}</div>
-    <div style="font-size:14.5px;line-height:1.5">${esc(d.raisonnement || "")}</div>
-    ${d.ce_qui_a_change ? `<div class="over" style="margin-top:8px">Ce qui a changé depuis sa décision précédente : ${esc(d.ce_qui_a_change)}</div>` : ""}
+  const couleur = {acheter: "up", garder: "up", attendre: "warn", sortir: "down", eviter: "muted"}[d.action] || "";
+  const fam = (g || {}).familles || {};
+  const point = a => a === "pour" ? "up" : a === "contre" ? "down" : "muted";
+  return `<div class="card decision"><div class="row" style="align-items:flex-start"><div><div class="over">La décision de Novice</div><div class="mot ${couleur}">${ACTIONS_LONGUES[d.action] || esc(d.action)}</div></div>
+      <div class="over" style="text-align:right;max-width:55%">${esc(d.situation_titre || "cas hors carnet")}</div></div>
+    <div class="texte">${esc(d.raisonnement || "")}</div>
+    ${d.ce_qui_a_change ? `<div class="over" style="margin-top:8px">Ce qui a changé : ${esc(d.ce_qui_a_change)}</div>` : ""}
+    ${Object.keys(fam).length ? `<div class="trois">${[["indicateurs", "Indicateurs"], ["analystes", "Analystes"], ["actualite", "Actualité"]].map(([k, l]) => `<div><span>${l}</span><b class="${point((fam[k] || {}).avis)}">${esc(((fam[k] || {}).avis || "?").replace(/^./, x => x.toUpperCase()))}</b></div>`).join("")}</div>` : ""}
     ${blocPrevision(d.prevision)}</div>`;
 }
 // La prévision de Novice (04/12) : ce qu'il attend face à l'indice, et pourquoi.
 const SENS_FR = {hausse: "fera mieux que son indice", baisse: "fera moins bien que son indice", neutre: "suivra son indice"};
 function blocPrevision(p) {
   if (!p) return "";
-  return `<div class="avis" style="margin-top:10px"><div class="over">Ce qu'il prévoit</div>
-    <div style="font-size:14px;margin:4px 0">Sur 10 séances, le titre ${esc(SENS_FR[p.sens] || p.sens)}${p.sens_2_mois ? ` ; sur 2 mois, il ${esc(SENS_FR[p.sens_2_mois] || p.sens_2_mois)}` : ""}. ${esc(p.pourquoi || "")}</div>
+  const fleche = s => s === "hausse" ? `<b class="up">↗ Mieux que l'indice</b>` : s === "baisse" ? `<b class="down">↘ Moins bien que l'indice</b>` : `<b class="muted">→ Comme l'indice</b>`;
+  return `<div class="prevision"><div><span>Sur 10 séances</span>${fleche(p.sens)}</div>${p.sens_2_mois ? `<div><span>Sur 2 mois</span>${fleche(p.sens_2_mois)}</div>` : ""}</div>
+    <div class="avis" style="margin-top:10px"><div class="over">Ce qu'il prévoit</div>
+    <div style="font-size:14px;margin:4px 0">${esc(p.pourquoi || "")}</div>
     ${(p.evenements || []).map(e => `<div class="over" style="font-size:12.5px">${dateFr(e.date)} · ${esc(e.quoi)}</div>`).join("")}
     ${p.invalidation ? `<div class="over" style="font-size:12.5px;margin-top:4px">Il changerait d'avis si : ${esc(p.invalidation)}</div>` : ""}</div>`;
 }
@@ -1368,7 +1389,7 @@ function blocMarche() {
       ${ev.map(e => `<div class="q6"><span class="n" style="width:56px">${dateFr(e.date)}</span><span class="l">${esc(e.quoi)}<small>${esc(e.secteurs_touches || "")}</small></span></div>`).join("")}
       ${lignesLiq.length ? `<div class="over" style="margin-top:10px">Conditions de financement, 20 séances</div>${lignesLiq.map(([k, v]) => `<div class="row" style="font-size:13.5px;margin-top:4px"><span>${esc(k)}</span><b class="${classe(v.variation_20_seances_pct)}">${pct(v.variation_20_seances_pct)}</b></div>`).join("")}` : ""}
       ${liq.lecture_credit ? `<div class="over" style="font-size:12.5px;margin-top:6px">Crédit : ${esc(liq.lecture_credit)}</div>` : ""}</div>` : ""}
-    ${autres.filter(t => t.type_de_cas !== "entrainement").length ? `<h2>Sous-évalués et replis</h2><div class="list">${autres.filter(t => t.type_de_cas !== "entrainement").map(t => `<div class="li tappable" data-fiche="${esc(t.ticker)}"><div class="logo">${esc(t.ticker)}</div><div class="t"><b>${esc(t.nom)}</b><span>${esc(TYPES_CAS[t.type_de_cas] || "")}${t.decision ? " · " + esc(t.decision.situation_titre || "") : ""}${t.pourquoi_valeur ? " · " + esc(t.pourquoi_valeur) : ""}</span></div>${t.decision ? chipAction(t.decision.action) : ""}</div>`).join("")}</div>` : ""}`;
+    ${false ? `<h2>Sous-évalués et replis</h2><div class="list">${autres.filter(t => t.type_de_cas !== "entrainement").map(t => `<div class="li tappable" data-fiche="${esc(t.ticker)}">${logo(t.ticker)}<div class="t"><b>${esc(t.nom)}</b><span>${esc(TYPES_CAS[t.type_de_cas] || "")}${t.decision ? " · " + esc(t.decision.situation_titre || "") : ""}${t.pourquoi_valeur ? " · " + esc(t.pourquoi_valeur) : ""}</span></div>${t.decision ? chipAction(t.decision.action) : ""}</div>`).join("")}</div>` : ""}`;
 }
 
 // ------------------------------------------------------------------ Essais (bac à sable)
@@ -1551,27 +1572,34 @@ async function vueAppli() {
 
 // ------------------------------------------------------------------ Marchés
 function vueMarches() {
-  const r = R(), liste = r.short_list || [];
-  const regimes = Object.entries(r.regimes || {});
+  const r = R(), regimes = Object.entries(r.regimes || {});
   const compte = c => regimes.filter(([, v]) => v === c).length;
-  const dominant = ["ROUGE", "ORANGE", "VERT"].find(c => r.regimes && r.regimes["^GSPC"] === c) || "VERT";
-  const statutChip = s => s === "conditions réunies" ? "in" : s === "sous surveillance" ? "al" : "neutre";
+  const sp = (r.regimes || {})["^GSPC"] || "VERT";
+  const tous = [...(r.short_list || []).map(t => ({...t, type_de_cas: t.type_de_cas || "classement"})), ...(r.autres_titres || [])];
+  const act = t => (t.decision || {}).action;
+  const groupes = [
+    ["Novice achète", tous.filter(t => !["valeur", "repli", "entrainement"].includes(t.type_de_cas) && act(t) === "acheter")],
+    ["Il attend", tous.filter(t => !["valeur", "repli", "entrainement"].includes(t.type_de_cas) && act(t) === "attendre")],
+    ["Sous-évalués", tous.filter(t => t.type_de_cas === "valeur")],
+    ["En repli sur une tendance saine", tous.filter(t => t.type_de_cas === "repli")],
+    ["Il n'y va pas", tous.filter(t => !["valeur", "repli", "entrainement"].includes(t.type_de_cas) && act(t) === "eviter")],
+    ["Sans décision ce soir", tous.filter(t => !["valeur", "repli", "entrainement"].includes(t.type_de_cas) && !act(t))],
+    ["Entraînement (jamais achetés)", tous.filter(t => t.type_de_cas === "entrainement")],
+  ].filter(([, l]) => l.length);
+  const ligne = t => `<div class="li tappable" data-fiche="${esc(t.ticker)}">${logo(t.ticker)}<div class="t"><b>${esc(t.nom)}</b><span>${esc((t.decision || {}).situation_titre || t.pourquoi_valeur || "")}</span></div>${t.decision ? chipAction(t.decision.action) : ""}</div>`;
   const actus = Object.entries(D.actus || {}).flatMap(([t, l]) => (l || []).map((a, i) => ({...a, ticker: t, titre: titreFr(t, i, a)})))
     .sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 40);
   $("#v-marches").innerHTML = `
-    <div class="hd"><div><div class="over">Scan du ${dateFr(r.date_scan)}${r.provisoire ? " · provisoire" : ""}</div><h1>Marchés</h1></div><button class="scanbtn" id="btnScan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>Scanner</button></div>
-    <div style="padding:0 16px"><div class="seg"><button class="on" data-s="mk-sig">Signaux</button><button data-s="mk-act">Actus</button></div></div>
+    <div class="hd"><div><div class="over">Scan du ${dateFr(r.date_scan)}${r.provisoire ? " · provisoire" : ""} · ${nb(r.univers_analyse, 0)} titres</div><h1>Idées</h1></div><button class="scanbtn" id="btnScan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>Scanner</button></div>
+    <div style="padding:0 16px"><div class="seg"><button class="on" data-s="mk-sig">Décisions</button><button data-s="mk-act">Actus</button></div></div>
     <div id="mk-sig">
-      <div class="card" style="margin-top:14px"><div class="climat"><span class="feu ${esc(dominant)}"></span><div><b style="font-size:15px">S&amp;P 500 en régime ${esc(dominant.toLowerCase())}</b>
-        <div class="over" style="font-size:12.5px">Tous indices : ${compte("VERT")} verts, ${compte("ORANGE")} orange, ${compte("ROUGE")} rouges. Seuil d'achat à 73 en orange, aucun achat en rouge.</div></div></div></div>
-      ${(() => { const ok = liste.filter(t => t.statut === "conditions réunies");
-        return ok.length ? `<h2>Conditions réunies <small style="cursor:default">${ok.length}</small></h2><div class="list">${ok.map(t => `<div class="li tappable" data-fiche="${esc(t.ticker)}"><div class="logo">${esc(t.ticker)}</div><div class="t"><b>${esc(t.nom)}</b><span>${esc(t.motif || "")}</span></div>${t.decision ? chipAction(t.decision.action) : `<div class="r up">${nb(t.score_global, 0)}<span>seuil ${seuilDe(t)}</span></div>`}</div>`).join("")}</div>` : ""; })()}
-      ${blocSurveillance() || (liste.some(t => t.statut === "conditions réunies") ? "" : `<div class="card"><div class="empty">Aucun titre au-dessus de 55 ce soir.</div></div>`)}
-      <div class="foot" style="margin-top:0">Classement par force relative parmi ${nb(r.univers_analyse, 0)} titres, puis décision de Novice sur les 10 premiers avec son carnet. Le score sur 100 reste affiché à titre indicatif : il ne décide plus.</div>
+      <div class="card marche"><span class="feu ${esc(sp)}"></span><div><b>Marché américain en régime ${esc(sp.toLowerCase())}</b><span>Tous les indices : ${compte("VERT")} verts, ${compte("ORANGE")} orange, ${compte("ROUGE")} rouges</span></div></div>
+      ${blocMarche()}
+      ${groupes.map(([titre, l]) => `<h2>${titre} <small style="cursor:default">${l.length}</small></h2><div class="list">${l.map(ligne).join("")}</div>`).join("")
+        || `<div class="card"><div class="empty">Pas de titre étudié dans ce calcul.</div></div>`}
     </div>
     <div id="mk-act" hidden>
-      <div class="list news" style="margin-top:14px">${actus.length ? actus.map(a => `<a class="li" href="${lien(a.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit"><div class="logo">${esc(a.ticker)}</div><div class="t"><span class="kind">${esc(a.source || "")}</span><b>${esc(a.titre)}</b><span>${dateFr(a.date)}</span></div></a>`).join("") : `<div class="li"><div class="empty">Pas d'actus ce soir.</div></div>`}</div>
-      <div class="foot" style="margin-top:0">Articles Yahoo Finance sur les titres de la short list. Les sources lues par Claude sont dans chaque fiche titre.</div>
+      <div class="list news" style="margin-top:14px">${actus.length ? actus.map(a => `<a class="li" href="${lien(a.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit">${logo(a.ticker)}<div class="t"><span class="kind">${esc(a.source || "")} · ${dateFr(a.date)}</span><b>${esc(a.titre)}</b></div></a>`).join("") : `<div class="li"><div class="empty">Pas d'actus ce soir.</div></div>`}</div>
     </div>`;
   segments($("#v-marches"), ["mk-sig", "mk-act"]);
   $("#btnScan").onclick = scanner;
@@ -1590,17 +1618,18 @@ function fiche(t) {
   const pos = (D.novice.positions || []).find(p => p.ticker === t && p.etat !== "vendue");
   const statut = g ? g.statut : null;
   const Q = [["Q1", "Résultats et guidance"], ["Q2", "Potentiel analystes"], ["Q3", "Momentum sectoriel"], ["Q4", "Catalyseur à 90 jours"], ["Q5", "Force relative"], ["Q6", "Risques"]];
+  const TYPES = {valeur: "Sous-évalué", repli: "En repli", entrainement: "Entraînement", classement: "Top 10 du classement"};
   $("#s-fiche").innerHTML = `<button class="back" data-close>‹ Retour</button>
-    <div class="hd"><div class="row" style="gap:12px;justify-content:flex-start"><div class="logo" style="width:48px;height:48px">${esc(t)}</div><div><h1 style="font-size:26px">${esc(nomDe(t))}</h1><div class="over">${esc(t)}${s.secteur ? " · " + esc(s.secteur) : ""}</div></div></div></div>
-    <div class="card" style="margin-top:12px">
-      <div class="row"><div><div class="big" style="font-size:32px">${der ? nb(der[1], 2) : "—"} <span style="font-size:15px" class="muted">${esc(s.devise || "")}</span></div><div style="font-size:14px;margin-top:4px"><b class="${classe(varJ)}">${pct(varJ)}</b> <span class="muted">dernière séance</span></div></div>${pos ? `<span class="pill">Novice · ${esc(pos.etat)}</span>` : ""}</div>
+    <div class="hd entete"><div class="row" style="gap:14px;justify-content:flex-start">${logo(t, "grand")}<div><h1>${esc(nomDe(t))}</h1><div class="over">${esc(t)}${s.secteur ? " · " + esc(s.secteur) : ""}${s.type_de_cas ? " · " + esc(TYPES[s.type_de_cas] || "") : ""}</div></div></div></div>
+    <div class="prix"><span class="big">${der ? nb(der[1], 2) : "—"} <small>${esc(s.devise || "")}</small></span><b class="${classe(varJ)}">${pct(varJ)}</b>${pos ? `<span class="pill">Novice · ${esc(pos.etat)}</span>` : ""}</div>
+    <div class="card graphe">
       ${cours.length > 1 ? `<svg id="courbeFiche" viewBox="0 0 320 150" width="100%" height="150" style="display:block;margin-top:12px"></svg><div class="legend"><span><i style="background:var(--accent)"></i>Cours</span><span><i style="background:var(--warn)"></i>Niveau de vente (MM50 − ATR)</span></div>` : ""}
     </div>
-    ${g && g.decision ? blocDecision(g.decision) : ""}
+    ${g && g.decision ? blocDecision(g.decision, g) : ""}
     ${s.pourquoi_valeur ? `<div class="card"><div class="over">Pourquoi Novice l'étudie</div><div style="font-size:14px;margin-top:4px">${esc(s.pourquoi_valeur)}</div></div>` : ""}
     ${blocActionnaire(t, s.secteur)}
     ${blocPalette(g)}
-    ${g ? `<h2>${g.decision ? "Les chiffres du dossier" : "Score global"}</h2><div class="card">
+    ${g ? `<h2>${g.decision ? "Le détail de la note" : "Score global"}</h2><div class="card">
       <div class="row"><div class="score"><b>${nb(g.score_global, 0)}</b><span class="muted">/ 100</span></div><span class="chip ${statut === "conditions réunies" ? "in" : statut === "sous surveillance" ? "al" : "neutre"}">${esc(statut)}</span></div>
       <div class="rowmini"><span>Fondamental <b style="color:var(--ink)">${nb(g.fondamental, 0)}</b> × 0,6</span><span>Technique <b style="color:var(--ink)">${nb(g.technique, 0)}</b> × 0,4</span></div>
       <div class="over" style="font-size:12.5px;margin-top:8px">${esc(g.motif)}${statut === "sous surveillance" && s.ticker && !g.decision ? ` · il manque ${nb(Math.max(0, seuilDe(s) - g.score_global), 0)} points pour que Novice achète` : ""}</div></div>
@@ -1624,25 +1653,33 @@ function vueActions() {
     $$("[data-vente]").forEach(x => x.onclick = () => vente(x.dataset.vente));
     $$("[data-supprimer]").forEach(x => x.onclick = ev => { ev.preventDefault(); supprimer(x.dataset.supprimer); });
   });
+  const enCours = p => (p.montant || 0) * ((p.avis || {}).gain_cours_pct ?? 0) / 100;
+  const encaisse = ventes.reduce((s, v) => s + (v.gain_eur || 0), 0), latent = ouvertes.reduce((s, p) => s + enCours(p), 0);
+  const NIV = {sortirais: "down", degrade: "down", surveiller: "warn", tient: "up"};
   $("#v-actions").innerHTML = `
-    <div class="hd"><div><div class="over">Trade Republic · réel</div><h1>Mes actions</h1></div><button class="scanbtn" id="btnAchat">+ Achat</button></div>
-    ${ouvertes.length ? ouvertes.map(p => { const v = p.verdict || {};
-      return `<div class="card" style="margin-top:14px">
-        <div class="row"><div class="row" style="gap:12px;justify-content:flex-start"><div class="logo">${esc(p.ticker)}</div><div><b style="font-size:16px">${esc(p.nom || p.ticker)}</b><div class="over" style="font-size:12px">acheté ${p.prix_eur ? nb(p.prix_eur, 2) + " €" : nb(p.prix, 2)} le ${dateFr(p.date_achat)}${v.seances ? " · séance " + v.seances : ""}</div></div></div>
-          <b class="${classe(v.dernier_cours / p.prix - 1)}" style="font-size:17px">${v.dernier_cours ? pct((v.dernier_cours / p.prix - 1) * 100) : "—"}</b></div>
-        <div class="verdict v-${esc(v.verdict)}"><span class="ic"></span><div><b>Règle du système : ${esc(v.verdict || "?")}</b><span>${esc(v.raison || "")}</span></div></div>
-        ${blocAvis(p.avis)}
-        <div class="levels"><div><b>${nb(v.niveau_vente, 2)}</b><span>niveau de vente</span></div><div><b>${nb(v.stop, 2)}</b><span>stop 4 ATR</span></div><div><b>${pct(v.marge_avant_sortie_pct)}</b><span>marge avant sortie</span></div></div>
-        <div class="row" style="margin-top:12px"><a href="#" data-fiche="${esc(p.ticker)}" style="font-size:13px">Graphique et actus</a><button class="scanbtn sec" data-vente="${esc(p.ticker)}">J'ai vendu</button></div>
-        <div style="text-align:center;margin-top:10px"><a href="#" data-supprimer="${esc(p.ticker)}" style="font-size:12.5px;color:var(--muted)">Supprimer (erreur de saisie)</a></div>
+    <div class="hd"><div><div class="over">Trade Republic · argent réel</div><h1>Mes actions</h1></div><button class="scanbtn" id="btnAchat">+ Je suis entré</button></div>
+    <div class="card resume"><div class="over">Gain total, frais compris</div><div class="big ${classe(encaisse + latent)}">${eur(encaisse + latent)}</div>
+      <div class="chiffres sans-bord"><div><b class="${classe(encaisse)}">${eur(encaisse)}</b><span>encaissés · ${ventes.length} vente${ventes.length > 1 ? "s" : ""}</span></div><div><b class="${classe(latent)}">${eur(latent)}</b><span>en cours · ${ouvertes.length} position${ouvertes.length > 1 ? "s" : ""}</span></div></div></div>
+    ${ouvertes.length ? `<h2>En cours</h2>` + ouvertes.map(p => { const v = p.verdict || {}, a = p.avis || {};
+      return `<div class="card position">
+        <div class="li" style="padding:0">${logo(p.ticker)}<div class="t"><b>${esc(p.nom || p.ticker)}</b><span>Entré le ${dateFr(p.date_achat)} · ${nb(p.montant, 0)} €</span></div><div class="r ${classe(a.gain_cours_pct)}" style="font-size:17px">${pct(a.gain_cours_pct)}<span>${eur(enCours(p))}</span></div></div>
+        ${a.conclusion || a.conseil ? `<div class="conseil ${a.conseil ? (a.conseil === "sortir" ? "down" : "up") : NIV[a.niveau] || ""}">
+          <div class="row"><b>${a.conseil ? (a.conseil === "sortir" ? "Novice sortirait" : "Novice garderait") : esc((AVIS[a.niveau] || [a.niveau])[0])}</b><span class="over">${a.actu_lue_le ? "lu le " + dateFr(a.actu_lue_le) : "ce soir"}</span></div>
+          <p>${esc(a.conseil ? (a.raisonnement || a.conclusion) : a.conclusion)}</p>
+          ${a.conseil && v.verdict === "Sortir" ? `<p class="regle">Règle du système : ${esc(v.raison || "sortir")}${v.date_sortie ? " le " + dateFr(v.date_sortie) : ""}.</p>` : ""}
+          ${a.ecart_avec_novice ? `<p><b>${esc(a.ecart_avec_novice)}</b></p>` : ""}</div>` : ""}
+        <details class="detail"><summary>Le détail de l'avis</summary>${blocAvis(a)}</details>
+        <div class="niveaux"><div><b>${nb(v.dernier_cours ?? ((D.cours || {})[p.ticker] || []).at(-1)?.[1], 2)}</b><span>cours</span></div><div><b>${nb(v.stop, 2)}</b><span>stop</span></div><div><b>${nb(v.niveau_vente, 2)}</b><span>niveau de vente</span></div></div>
+        <div class="boutons"><button class="btn sec" data-fiche="${esc(p.ticker)}">Graphique</button><button class="btn" data-vente="${esc(p.ticker)}">Je suis sorti</button></div>
+        <a href="#" class="discret" data-supprimer="${esc(p.ticker)}">Supprimer (erreur de saisie)</a>
       </div>`; }).join("")
-      : `<div class="card" style="margin-top:14px"><div class="empty">Aucune position en cours. Quand tu achètes chez Trade Republic, touche <b>+ Achat</b> : Novice calculera ton stop, ton niveau de vente et te donnera un verdict chaque soir.</div></div>`}
+      : `<div class="card"><div class="empty">Aucune position en cours. Quand tu entres sur un titre chez Trade Republic, touche <b>+ Je suis entré</b> : Novice le suivra chaque soir et te dira quand sortir.</div></div>`}
     ${blocImpots()}
-    <h2>Mes ventes</h2>
-    <div class="list">${ventes.slice().reverse().map(v => `<div class="li"><div class="logo">${esc(v.ticker)}</div><div class="t"><b>${esc(v.nom)}</b><span>${dateFr(v.date_achat)} → ${dateFr(v.date_vente)} · ${esc(v.motif)}</span></div><div class="r ${classe(v.gain_eur)}">${pct(v.gain_pct)}<span>${eur(v.gain_eur, 2)}</span></div></div>`).join("") || `<div class="li"><div class="empty">Aucune vente.</div></div>`}</div>
+    <h2>Ventes</h2>
+    <div class="list">${ventes.slice().reverse().map(v => `<div class="li">${logo(v.ticker)}<div class="t"><b>${esc(v.nom)}</b><span>${dateFr(v.date_achat)} → ${dateFr(v.date_vente)}</span></div><div class="r ${classe(v.gain_eur)}">${pct(v.gain_pct)}<span>${eur(v.gain_eur, 2)}</span></div></div>`).join("") || `<div class="li"><div class="empty">Aucune vente.</div></div>`}</div>
     ${ventes.some(v => v.regle) ? `<h2>Toi contre la règle</h2><div class="card"><div class="vsr"><span class="h">Titre</span><span class="h">Toi</span><span class="h">Règle aujourd'hui</span>
       ${ventes.filter(v => v.regle).map(v => { const r = v.regle || {}; return `<span>${esc(v.ticker)}</span><b class="${classe(v.gain_pct)}">${pct(v.gain_pct)}</b><span>${pct(r.gain_brut_pct)} <span class="muted">(${r.etat === "vendue" ? "vendue " + dateFr(r.date_sortie) : "encore ouverte"})</span></span>`; }).join("")}</div>
-      <div class="empty" style="margin-top:12px">« Toi » : gain net, frais compris (estimé quand tu ne l'as pas saisi). « Règle » : ce que donnerait aujourd'hui la règle du système sur le même achat, avant frais et change. ${ventes.length} opérations ne permettent aucune conclusion.</div></div>` : ""}`;
+      <div class="empty" style="margin-top:12px">« Toi » : gain net, frais compris. « Règle » : ce que donnerait aujourd'hui la règle du système sur le même achat, avant frais et change.</div></div>` : ""}`;
 }
 
 // ------------------------------------------------------------------ Impôts du compte-titres
@@ -1677,7 +1714,7 @@ function vueLabo() {
   const tri = cles.slice().sort((x, y) => (bilanDe(y).gain_net_moyen_pct ?? -1e9) - (bilanDe(x).gain_net_moyen_pct ?? -1e9));
   const bn = bilanDe("novice"), bt = bilanDe("tech");
   const marge = n => n ? 1.645 * 60 / Math.sqrt(n) : null;
-  $("#v-labo").innerHTML = `
+  $("#nov-labo").innerHTML = `
     <div class="hd"><div><div class="over">Qui fait mieux que Novice ?</div><h1>Labo</h1></div></div>
     <div id="lab-pf">
       ${(() => { const n = bn.operations_closes || 0, ecart = (bn.gain_net_moyen_pct ?? null) != null && (bt.gain_net_moyen_pct ?? null) != null ? bn.gain_net_moyen_pct - bt.gain_net_moyen_pct : null;
@@ -1707,7 +1744,7 @@ function strategie(k) {
   $("#s-strat").innerHTML = `<button class="back" data-close>‹ Labo</button><div class="hd"><h1 style="font-size:26px">${NOMS[k] || k}</h1></div>
     <div class="stats" style="margin-top:12px"><div class="stat"><b>${b.operations_closes || 0}</b><span>opérations closes</span></div><div class="stat"><b class="${classe(b.gain_net_moyen_pct)}">${pct(b.gain_net_moyen_pct)}</b><span>gain net moyen</span></div><div class="stat"><b class="${classe(gainTotal(b))}">${eur(gainTotal(b))}</b><span>total</span></div></div>
     <div class="group-t">Positions</div>
-    <div class="list">${pos.slice().reverse().map(p => `<div class="li tappable" data-fiche="${esc(p.ticker)}"><div class="logo">${esc(p.ticker)}</div><div class="t"><b>${esc(p.nom || p.ticker)}</b><span>${p.etat === "en attente" ? "achat demain" : p.etat === "vendue" ? dateFr(p.date_entree) + " → " + dateFr(p.date_sortie) + " · " + esc(p.motif) : "en cours depuis le " + dateFr(p.date_entree)}</span></div><div class="r ${classe(p.gain_eur)}">${p.gain_pct != null ? pct(p.gain_pct) : ""}<span>${p.gain_eur != null ? eur(p.gain_eur, 2) : ""}</span></div></div>`).join("") || `<div class="li"><div class="empty">Aucune position.</div></div>`}</div>`;
+    <div class="list">${pos.slice().reverse().map(p => `<div class="li tappable" data-fiche="${esc(p.ticker)}">${logo(p.ticker)}<div class="t"><b>${esc(p.nom || p.ticker)}</b><span>${p.etat === "en attente" ? "achat demain" : p.etat === "vendue" ? dateFr(p.date_entree) + " → " + dateFr(p.date_sortie) + " · " + esc(p.motif) : "en cours depuis le " + dateFr(p.date_entree)}</span></div><div class="r ${classe(p.gain_eur)}">${p.gain_pct != null ? pct(p.gain_pct) : ""}<span>${p.gain_eur != null ? eur(p.gain_eur, 2) : ""}</span></div></div>`).join("") || `<div class="li"><div class="empty">Aucune position.</div></div>`}</div>`;
   ouvrir("strat");
   if (vueLabo.tracer) vueLabo.tracer(k);
 }
