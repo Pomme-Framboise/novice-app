@@ -1381,6 +1381,8 @@ function blocActionnaire(t, secteur) {
 }
 // Ce qui arrive dans les 10 prochaines séances, et les conditions de financement.
 const TYPES_CAS = {valeur: "Sous-évalué", repli: "En repli", entrainement: "Entraînement"};
+const ANGLES = {leader: "Leader", cassure: "Cassure avec volume", resultats: "Après des résultats", analystes: "Vague d'analystes",
+                repli: "Repli sur tendance saine", valeur: "Sous-évalué", entrainement: "Entraînement", classement: "Top 10 du classement"};
 function blocMarche() {
   const m = D.marche || {}, liq = (D.liquidite || {}).panneau || {};
   const ev = (m.evenements || []).slice(0, 6), autres = R().autres_titres || [];
@@ -1586,7 +1588,7 @@ function vueMarches() {
     ["Sans décision ce soir", tous.filter(t => !["valeur", "repli", "entrainement"].includes(t.type_de_cas) && !act(t))],
     ["Entraînement (jamais achetés)", tous.filter(t => t.type_de_cas === "entrainement")],
   ].filter(([, l]) => l.length);
-  const ligne = t => `<div class="li tappable" data-fiche="${esc(t.ticker)}">${logo(t.ticker)}<div class="t"><b>${esc(t.nom)}</b><span>${esc((t.decision || {}).situation_titre || t.pourquoi_valeur || "")}</span></div>${t.decision ? chipAction(t.decision.action) : ""}</div>`;
+  const ligne = t => `<div class="li tappable" data-fiche="${esc(t.ticker)}">${logo(t.ticker)}<div class="t"><b>${esc(t.nom)}</b><span>${esc(ANGLES[t.type_de_cas] || "")}${(t.alertes || []).length ? " · ⚠ " + esc(t.alertes[0].split(" :")[0]) : ""}</span><span>${esc((t.decision || {}).situation_titre || t.pourquoi || t.pourquoi_valeur || "")}</span></div>${t.decision ? chipAction(t.decision.action) : ""}</div>`;
   const actus = Object.entries(D.actus || {}).flatMap(([t, l]) => (l || []).map((a, i) => ({...a, ticker: t, titre: titreFr(t, i, a)})))
     .sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 40);
   $("#v-marches").innerHTML = `
@@ -1618,7 +1620,7 @@ function fiche(t) {
   const pos = (D.novice.positions || []).find(p => p.ticker === t && p.etat !== "vendue");
   const statut = g ? g.statut : null;
   const Q = [["Q1", "Résultats et guidance"], ["Q2", "Potentiel analystes"], ["Q3", "Momentum sectoriel"], ["Q4", "Catalyseur à 90 jours"], ["Q5", "Force relative"], ["Q6", "Risques"]];
-  const TYPES = {valeur: "Sous-évalué", repli: "En repli", entrainement: "Entraînement", classement: "Top 10 du classement"};
+  const TYPES = ANGLES;
   $("#s-fiche").innerHTML = `<button class="back" data-close>‹ Retour</button>
     <div class="hd entete"><div class="row" style="gap:14px;justify-content:flex-start">${logo(t, "grand")}<div><h1>${esc(nomDe(t))}</h1><div class="over">${esc(t)}${s.secteur ? " · " + esc(s.secteur) : ""}${s.type_de_cas ? " · " + esc(TYPES[s.type_de_cas] || "") : ""}</div></div></div></div>
     <div class="prix"><span class="big">${der ? nb(der[1], 2) : "—"} <small>${esc(s.devise || "")}</small></span><b class="${classe(varJ)}">${pct(varJ)}</b>${pos ? `<span class="pill">Novice · ${esc(pos.etat)}</span>` : ""}</div>
@@ -1626,7 +1628,8 @@ function fiche(t) {
       ${cours.length > 1 ? `<svg id="courbeFiche" viewBox="0 0 320 150" width="100%" height="150" style="display:block;margin-top:12px"></svg><div class="legend"><span><i style="background:var(--accent)"></i>Cours</span><span><i style="background:var(--warn)"></i>Niveau de vente (MM50 − ATR)</span></div>` : ""}
     </div>
     ${g && g.decision ? blocDecision(g.decision, g) : ""}
-    ${s.pourquoi_valeur ? `<div class="card"><div class="over">Pourquoi Novice l'étudie</div><div style="font-size:14px;margin-top:4px">${esc(s.pourquoi_valeur)}</div></div>` : ""}
+    ${s.pourquoi || s.pourquoi_valeur ? `<div class="card"><div class="over">Sur le radar : ${esc(ANGLES[s.type_de_cas] || "")}</div><div style="font-size:14px;margin-top:4px">${esc(s.pourquoi || s.pourquoi_valeur)}</div>
+      ${(s.alertes || []).map(x => `<div class="over" style="font-size:12.5px;margin-top:6px;color:var(--warn)">⚠ ${esc(x)}</div>`).join("")}</div>` : ""}
     ${blocActionnaire(t, s.secteur)}
     ${blocPalette(g)}
     ${g ? `<h2>${g.decision ? "Le détail de la note" : "Score global"}</h2><div class="card">
